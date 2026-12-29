@@ -1,19 +1,21 @@
 import { env } from "cloudflare:workers";
 import { randomBytes } from "node:crypto";
 import { Elysia } from "elysia";
+import { customMapConnectOrigin } from "../server-settings.js";
 
 const WIDGET_CDN = "https://cdn.jsdelivr.net/npm/@cap.js/";
 const PAKO = "https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako_inflate.min.js";
 
-const pagePolicy = (nonce) =>
-  [
+export const pagePolicy = (nonce) => {
+  const customMapOrigin = customMapConnectOrigin();
+  return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' 'wasm-unsafe-eval' ${WIDGET_CDN} ${PAKO}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "media-src 'self' https: http://localhost:* http://127.0.0.1:*",
     "font-src 'self' data:",
-    `connect-src 'self' ${WIDGET_CDN} https://tiles.openfreemap.org`,
+    `connect-src 'self' ${WIDGET_CDN}${customMapOrigin ? ` ${customMapOrigin}` : ""}`,
     "worker-src 'self' blob:",
     "frame-src https: http://localhost:* http://127.0.0.1:*",
     "frame-ancestors 'none'",
@@ -21,6 +23,7 @@ const pagePolicy = (nonce) =>
     "form-action 'self'",
     "object-src 'none'",
   ].join("; ");
+};
 
 export const servePage = async (
   name,

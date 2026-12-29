@@ -2,6 +2,32 @@ import { tick } from "svelte";
 import { arrive, prepare } from "./ahead.js";
 import { api, hasAuth, signOut } from "./api.js";
 
+export const DEFAULT_MAP_SETTINGS = {
+  worldMapMode: "on",
+  worldMapAttribution: "",
+  ipMapMode: "offline",
+  ipMapStyleUrl: "",
+  hasTiandituTk: false,
+};
+
+export const mapSettingsFrom = (srv) => ({
+  worldMapMode: srv?.worldMapMode === "off" ? "off" : "on",
+  worldMapAttribution:
+    typeof srv?.worldMapAttribution === "string" ? srv.worldMapAttribution : "",
+  ipMapMode: ["offline", "off", "tianditu", "custom"].includes(srv?.ipMapMode)
+    ? srv.ipMapMode
+    : "offline",
+  ipMapStyleUrl:
+    typeof srv?.ipMapStyleUrl === "string" ? srv.ipMapStyleUrl : "",
+  hasTiandituTk: !!srv?.hasTiandituTk,
+});
+
+const publishMapSettings = (map) => {
+  globalThis.__CAP_MAP__ = map;
+  if (typeof window !== "undefined")
+    window.dispatchEvent(new CustomEvent("cap:map-settings", { detail: map }));
+};
+
 export const app = $state({
   ready: false,
   keys: [],
@@ -18,6 +44,7 @@ export const app = $state({
     cors: null,
     filtering: null,
     ipdb: null,
+    map: mapSettingsFrom(globalThis.CAP_PAGE?.map),
   },
   createKeyOpen: false,
   createdKey: null,
@@ -416,12 +443,13 @@ async function fetchKey(siteKey) {
 }
 
 export async function refreshSettings() {
-  const [headers, ratelimit, cors, filtering, ipdb] = await Promise.all(
-    ["headers", "ratelimit", "cors", "filtering", "ipdb"].map((s) =>
+  const [headers, ratelimit, cors, filtering, ipdb, server] = await Promise.all(
+    ["headers", "ratelimit", "cors", "filtering", "ipdb", "server"].map((s) =>
       api("GET", `/settings/${s}`),
     ),
   );
   const ok = (r) => (r?.error ? null : r);
+  const map = mapSettingsFrom(ok(server));
   app.settings = {
     known: true,
     headers: ok(headers),
@@ -429,7 +457,9 @@ export async function refreshSettings() {
     cors: ok(cors),
     filtering: ok(filtering),
     ipdb: ok(ipdb),
+    map,
   };
+  publishMapSettings(map);
 }
 
 export async function init() {

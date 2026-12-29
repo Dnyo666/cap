@@ -14,19 +14,12 @@ import {
 import { countryName } from "../../lib/geo.js";
 import { locale } from "../../lib/locale.js";
 
-export const countryFlag = (code) =>
-  /^[a-z]{2}$/i.test(code ?? "")
-    ? String.fromCodePoint(
-        ...[...code.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0)),
-      )
-    : "";
-
 export const FILTER_LABELS = {
   type: "Source",
   outcome: "Outcome",
   reason: "Reason",
   ip: "IP",
-  country: "Country",
+  country: "Country / Region",
   city: "City",
   asn: "ASN",
   asn_org: "Network",

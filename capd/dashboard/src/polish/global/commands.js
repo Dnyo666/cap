@@ -350,12 +350,13 @@ const whyCommand = (key) => ({
 const blockAny = (key) => ({
   id: "action:block",
   group: "Actions",
-  label: "Block an IP, network or country",
+  label: "Block an IP, network or country / region",
   crumb: "Block",
   icon: "ban",
-  keywords: "ban, block ip, block country, block network, block asn, blacklist",
+  keywords:
+    "ban, block ip, block country, block region, block network, block asn, blacklist",
   deep: true,
-  placeholder: "IP, range, network or country",
+  placeholder: "IP, range, network or country / region",
   answers: true,
   weight: -10,
   children: (query, pool) => {
@@ -781,7 +782,7 @@ export function poolCommands(pool) {
     out.push({
       id: "action:unblock",
       group: "Actions",
-      label: "Unblock an IP, network or country",
+      label: "Unblock an IP, network or country / region",
       crumb: "Unblock",
       hint: `${pool.blocked.length} blocked`,
       icon: "ban",

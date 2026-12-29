@@ -95,7 +95,7 @@ async function save() {
     <Input
       id="csigName"
       maxlength={80}
-      placeholder="Signup from a partner country"
+      placeholder="Signup from a partner country / region"
       bind:ref={nameInput}
       bind:value={draft.name}
       invalid={!!nameError}

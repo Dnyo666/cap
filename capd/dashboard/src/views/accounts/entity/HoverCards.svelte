@@ -11,8 +11,9 @@ import {
 } from "../../../lib/account-labels.svelte.js";
 import { agentName } from "../../../lib/catalog.svelte.js";
 import { ago, compact } from "../../../lib/format.js";
-import { countryName, flagUrl } from "../../../lib/geo.js";
+import { countryName } from "../../../lib/geo.js";
 import { nf } from "../../../lib/locale.js";
+import RegionFlag from "../../../polish/geo/RegionFlag.svelte";
 import Creature from "../../bots/Creature.svelte";
 import NetworkLogo from "../../events/NetworkLogo.svelte";
 import ActionBadge from "../../rules/ActionBadge.svelte";
@@ -192,7 +193,9 @@ const under = $derived(
     },
   }[kind]?.() ?? "",
 );
-const flag = $derived(flagUrl(e.country));
+const hasRegionCode = $derived(
+  typeof e.country === "string" && /^[A-Za-z0-9]{2}$/.test(e.country),
+);
 </script>
 
 {#snippet lead()}
@@ -201,7 +204,7 @@ const flag = $derived(flagUrl(e.country));
   {:else if kind === "device"}
     <DeviceIcon device={e} tip={false} />
   {:else if kind === "ip"}
-    {#if flag}<img src={flag} alt="" width="20" height="14" class="h-3.5 w-5 rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/8 dark:outline-white/8" />{:else}<Icon name="globe" size={16} class="text-muted-foreground" />{/if}
+    {#if hasRegionCode}<RegionFlag code={e.country} class="h-3.5 w-5" />{:else}<Icon name="globe" size={16} class="text-muted-foreground" />{/if}
   {:else if kind === "network"}
     <NetworkLogo asn={value} />
   {:else if kind === "bot"}

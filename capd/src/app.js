@@ -34,6 +34,7 @@ import {
   insightRoutes,
 } from "./insight-routes.js";
 import { instanceEvents } from "./instance-events.js";
+import { ipMapProxy } from "./ipmap-proxy.js";
 import { mcpServer } from "./mcp.js";
 import { metricRoutes } from "./metric-routes.js";
 import { noticePage } from "./notice-page.js";
@@ -379,6 +380,7 @@ export function createApp(options = {}, { docs = true } = {}) {
     .use(publicStatic)
     .use(healthServer)
     .use(loginBackgroundServer)
+    .use(ipMapProxy)
     .get("/", dashboardPage)
     .get("/keys/*", dashboardPage)
     .get("/settings", dashboardPage)

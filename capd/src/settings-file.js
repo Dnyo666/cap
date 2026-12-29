@@ -62,7 +62,9 @@ const appliers = {
     if (r.error) throw new Error(`assets: ${r.error}`);
   },
   updateCheck: (patch) => setUpdateCheck(patch),
-  server: saveServerSettings,
+  server: async (patch) => {
+    await saveServerSettings(patch);
+  },
   proxyAuth: async (patch) => {
     const { mode, header, secretHash } = await proxyAuthSettings();
     const next = { mode, header, ...patch };

@@ -11,7 +11,7 @@ const ROW =
 const VISIBLE = 8;
 const SAMPLE = Array.from({ length: VISIBLE }, (_, i) => ({
   value: `${i}`,
-  name: "Country",
+  name: "Country / Region",
   n: VISIBLE - i,
 }));
 const fits = (list) => (list.length <= VISIBLE + 3 ? list.length : VISIBLE);
@@ -27,7 +27,7 @@ const total = $derived(
 
 {#snippet header()}
   <div class="flex items-center gap-2 px-2 pb-1.5 text-xs font-medium text-muted-foreground">
-    <span class="me-auto">Country</span>
+    <span class="me-auto">Country / Region</span>
     <span class="w-12 text-right">Share</span>
   </div>
 {/snippet}
@@ -45,9 +45,9 @@ const total = $derived(
     <span class="relative w-12 text-right font-medium max-sm:shrink-0 tabular-nums">{percent(r.n, total)}</span>
 {/snippet}
 
-<Card variant="layered" class="min-w-0 print:break-inside-avoid" role="region" aria-label="Countries" onpointerenter={() => import("./ShareAll.svelte")}>
+<Card variant="layered" class="min-w-0 print:break-inside-avoid" role="region" aria-label="Countries / Regions" onpointerenter={() => import("./ShareAll.svelte")}>
   <div class="flex min-h-10 items-center">
-    <h2 class="px-3 pb-1 text-sm font-medium sm:px-5">Countries</h2>
+    <h2 class="px-3 pb-1 text-sm font-medium sm:px-5">Countries / Regions</h2>
   </div>
 
   <div class="flex flex-1 flex-col gap-4 rounded-lg bg-background p-3 lg:grid lg:min-h-72 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-center lg:gap-8 lg:p-5">
@@ -73,6 +73,6 @@ const total = $derived(
 {#if opened}
   {#await import("./ShareAll.svelte") then { default: ShareAll }}
     {#snippet row(r)}<li class={ROW}>{@render cells(r)}</li>{/snippet}
-    <ShareAll bind:open={details} title="Countries" {rows} {header} {row} />
+    <ShareAll bind:open={details} title="Countries / Regions" {rows} {header} {row} />
   {/await}
 {/if}

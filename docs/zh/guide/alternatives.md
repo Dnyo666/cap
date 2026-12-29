@@ -85,7 +85,7 @@ MTCaptcha 严重依赖图片质询，而这类质询通常很容易被 LLM 和 O
 
 ### GeeTest
 
-Cap 免费、自托管且开源，而 GeeTest 是付费服务。Cap 也更注重隐私，不依赖追踪用户或收集数据。另外 GeeTest 是一家中国公司，对部分用户来说可能存在数据主权方面的顾虑。
+GeeTest 是一家总部位于中国武汉的公司运营的付费闭源服务，提供 [9 种验证类型](https://www.geetest.com/en/recaptcha-alternative)、无感模式以及面向大型客户的私有化部署。其[隐私政策](https://docs.geetest.com/BehaviorVerification/support/privacy)说明个人信息存储于中国境内。Cap 免费、可自托管且开源，不追踪访客。
 
 ### Arkose Labs
 

@@ -132,7 +132,7 @@ const created = (id) => {
 {:else if data && !data.lists.length}
   <div class="flex flex-1 items-center justify-center p-6">
     <Empty art="lists" title="No lists yet">
-      Put people, IPs, countries or websites on a list, then match them in a rule.
+      Put people, IPs, countries / regions or websites on a list, then match them in a rule.
       {#snippet action()}<Button size="sm" onclick={() => (creating = kinds[0][0])}>Create a list</Button>{/snippet}
     </Empty>
   </div>

@@ -9,8 +9,9 @@ import Icon from "../../components/Icon.svelte";
 import Card from "../../components/ui/card/Card.svelte";
 import CardContent from "../../components/ui/card/CardContent.svelte";
 import { url } from "../../lib/api.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale } from "../../lib/locale.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import Ready from "../../polish/settings-c/Ready.svelte";
 import TrafficChart from "../activity/TrafficChart.svelte";
 import { percent } from "./percent.js";
@@ -360,18 +361,8 @@ onMount(() => {
 </script>
 
 {#snippet flagIcon(r)}
-  {@const src = flagUrl(r.value)}
   <span class="flex w-[18px] shrink-0 items-center justify-center" aria-hidden="true">
-    {#if src}
-      <img
-        {src}
-        alt=""
-        class="h-3.5 w-[18px] rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-        width="18"
-        height="14"
-        onerror={(e) => (e.currentTarget.style.visibility = "hidden")}
-      />
-    {/if}
+    <RegionFlag code={r.value} class="h-3.5 w-[18px]" />
   </span>
 {/snippet}
 

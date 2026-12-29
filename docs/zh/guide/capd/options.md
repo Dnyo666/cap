@@ -17,6 +17,11 @@ description: "capd 这款自托管开源 CAPTCHA 的配置：环境变量、代�
 | `ANALYTICS` | Cap 保存数据分析的位置：`duckdb`、`clickhouse`、`redis` 或 `off`。`redis` 在 Valkey 中按小时保存总数，`off` 什么都不保存，见[只保留总数或关闭数据分析](./index.md#analytics-off)。不设置时，如果设置了 `CLICKHOUSE_URL` 就使用 ClickHouse，否则使用 DuckDB。 |
 | `WEBHOOK_ALLOW_PRIVATE` | 设为 `true` 后，Webhook 可以向私有地址和回环地址发送请求，例如局域网内的 n8n。 |
 | `DUCKDB_MEMORY_LIMIT`、`DUCKDB_THREADS` | DuckDB 的资源限制，默认值分别为 `256MB` 和 `2`。 |
+| `CAP_WORLD_MAP_MODE` | 世界地图开关：`on`（默认）或 `off`，同时作用于控制台与公开分享页。 |
+| `CAP_WORLD_MAP_ATTRIBUTION` | 显示在地图角落的可选审图号或版权标注（例如 `审图号：GS(2024)0650号`）。 |
+| `CAP_IP_MAP_MODE` | 事件抽屉中的 IP 位置地图模式：`offline`（默认，纯本地离线矢量地图，无外部请求）、`off`（关闭）、`tianditu`（通过服务端同源代理加载天地图）或 `custom`（自定义 MapLibre 样式）。 |
+| `CAP_IP_MAP_STYLE_URL` | 当 `CAP_IP_MAP_MODE=custom` 时的 `https://` MapLibre 样式 JSON 地址，其来源会自动加入 CSP `connect-src`。 |
+| `CAP_IP_MAP_TIANDITU_TK` | 当 `CAP_IP_MAP_MODE=tianditu` 时的天地图 API Key（`tk`），仅保存在服务端，绝不下发给浏览器。 |
 
 ## 代理后的客户端 IP {#client-ips-behind-a-proxy}
 
@@ -60,6 +65,29 @@ Cap 只保存密钥的哈希值，丢失后请重新生成。如果配置出错�
 ```bash
 mkdir -p ./cap-data && sudo chown 1000:1000 ./cap-data
 ```
+
+## 地图设置与本地底图覆盖 {#maps}
+
+世界分布地图和事件抽屉中的 IP 位置地图默认均**完全离线运行**，不会向任何外部瓦片服务器发起请求。可在 **Instance settings > Visitor location**、设置文件（`CAP_SETTINGS_FILE` 的 `settings.server` 段）或通过 `CAP_WORLD_MAP_*` / `CAP_IP_MAP_*` 环境变量进行配置。
+
+### 本地合规底图覆盖（`DATA_DIR/world-map.json`）
+
+如在境内面向公众部署（包含公开分享页）需使用自有或官方标准地图数据（例如将天地图 `GS(2024)0650号` 行政区划转换为 TopoJSON），可直接将文件放置于：
+
+```bash
+$DATA_DIR/world-map.json
+```
+
+存在该文件时，`capd` 会自动用其替代内置的 `public/assets/countries-110m.json`（同时适用于控制台与公开分享页），并可配合 **Map attribution**（`CAP_WORLD_MAP_ATTRIBUTION`）在地图角落展示审图号（如 `审图号：GS(2024)0650号`）。
+
+TopoJSON 需包含 `objects.countries`（使用三位补零 ISO 3166-1 数字编号，如中国为 `"156"`），并可选择性包含 `objects.lines`（`LineString` / `MultiLineString`）用于渲染南海诸岛九段线/十段线等海上国界线。
+
+### IP 位置地图模式
+
+- **`offline`（默认）：** 复用本地合规世界底图，在 Canvas 中围绕事件经纬度离线绘制局部矢量地图，零外部网络请求。
+- **`off`：** 隐藏事件抽屉中的位置地图。
+- **`tianditu`：** 通过 `capd` 服务端已鉴权的同源代理（`/ipmap/tianditu/:layer/:z/:x/:y`）加载天地图 `vec_w` + `cva_w` 瓦片，`tk` 密钥不暴露给浏览器且不受 `Referrer-Policy: same-origin` 影响。
+- **`custom`：** 加载自定义 `https://` MapLibre 样式地址（`ipMapStyleUrl`），服务端会自动将其来源加入页面 CSP 的 `connect-src`。
 
 ## 健康检查 {#health-checks}
 

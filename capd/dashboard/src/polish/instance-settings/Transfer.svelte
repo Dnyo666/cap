@@ -33,6 +33,16 @@ const BACKGROUNDS = {
   image: "Image",
   flag: "Pride flag",
 };
+const WORLD_MAP_MODES = {
+  on: "On",
+  off: "Off",
+};
+const IP_MAP_MODES = {
+  offline: "Offline vector map",
+  off: "Off",
+  tianditu: "Tianditu",
+  custom: "Custom style URL",
+};
 
 const GROUPS = {
   ratelimit: "/settings/ratelimit",
@@ -69,7 +79,7 @@ const FIELDS = [
     (v) => (v?.length ? v.join("\n") : "None"),
   ],
   ["headers", "ipHeader", "Visitor IP header", orNone],
-  ["headers", "countryHeader", "Country header", orNone],
+  ["headers", "countryHeader", "Country / Region header", orNone],
   ["headers", "asnHeader", "Network header", orNone],
   [
     "analytics",
@@ -119,6 +129,10 @@ const FIELDS = [
   ],
   ["server", "duckdbMemoryLimit", "DuckDB memory", String],
   ["server", "duckdbThreads", "DuckDB threads", String],
+  ["server", "worldMapMode", "World map", (v) => WORLD_MAP_MODES[v] ?? v],
+  ["server", "worldMapAttribution", "World map attribution", orNone],
+  ["server", "ipMapMode", "IP map", (v) => IP_MAP_MODES[v] ?? v],
+  ["server", "ipMapStyleUrl", "IP map style URL", orNone],
   ["proxyAuth", "mode", "Proxy sign-in", (v) => PROXY_MODES[v] ?? v],
   ["proxyAuth", "header", "Proxy sign-in header", String],
   ["loginBackground", "mode", "Sign-in background", (v) => BACKGROUNDS[v] ?? v],

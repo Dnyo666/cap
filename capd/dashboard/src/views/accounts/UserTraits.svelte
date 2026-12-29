@@ -2,8 +2,9 @@
 import { Button, Menu, MenuItem } from "../../components/cap/index.js";
 import Icon from "../../components/Icon.svelte";
 import { ago } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { app } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import { factorLabel } from "./labels.js";
 import { fullDate } from "./profile.js";
 import Section from "./Section.svelte";
@@ -24,7 +25,7 @@ const DEFAULT_TRAITS = [
 const yesNo = (v) => (v == null ? "Unknown" : v ? "Yes" : "No");
 const TRAITS = {
   countries: [
-    "Countries",
+    "Countries / Regions",
     (p) =>
       p.countries.length
         ? p.countries
@@ -122,7 +123,7 @@ const known = $derived([
       <dt class="truncate text-muted-foreground">{label}</dt>
       <dd class="truncate tabular-nums" title={value(profile)}>
         {#if t === "countries" && profile.countries.length}
-          {#each profile.countries.slice(0, 3) as c, i (c.v)}{i ? ", " : ""}{#if flagUrl(c.v)}<img src={flagUrl(c.v)} alt="" width="16" height="12" class="-mt-0.5 me-1.5 inline h-3 w-4 rounded-[2px]" />{/if}{countryName(c.v) || c.v}{/each}{profile.countries.length > 3 ? ` and ${profile.countries.length - 3} more` : ""}
+          {#each profile.countries.slice(0, 3) as c, i (c.v)}{i ? ", " : ""}<RegionFlag code={c.v} class="-mt-0.5 me-1.5" />{countryName(c.v) || c.v}{/each}{profile.countries.length > 3 ? ` and ${profile.countries.length - 3} more` : ""}
         {:else}{value(profile)}{/if}
       </dd>
     {/each}

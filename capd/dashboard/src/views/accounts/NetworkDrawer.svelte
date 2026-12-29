@@ -4,8 +4,9 @@ import { CopyButton } from "../../components/ui/index.js";
 import { accountLabels, wantLabels } from "../../lib/account-labels.svelte.js";
 import { api, qs } from "../../lib/api.js";
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { app, pageHref } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import AsnIcon from "../activity/AsnIcon.svelte";
 import { signalName } from "../explore/fields.js";
 import AccountListDialog from "./AccountListDialog.svelte";
@@ -175,11 +176,11 @@ const outcomeText = (a) =>
 
       {#if data?.countries.length > 1}
         <section class="flex flex-col gap-2" aria-labelledby="netWhere">
-          <h3 id="netWhere" class="text-sm font-medium">Countries</h3>
+          <h3 id="netWhere" class="text-sm font-medium">Countries / Regions</h3>
           <EntityList size={data.countries.length}>
             {#each data.countries as c (c.v)}
               <EntityRow onclick={() => events([`country:${c.v}`])} primary={countryName(c.v) || c.v} meta="{compact(c.failed)} failed" unit="events" count={c.n}>
-                {#snippet lead()}<span class="grid w-4 shrink-0 place-items-center">{#if flagUrl(c.v)}<img src={flagUrl(c.v)} alt="" width="16" height="12" class="h-3 w-4 rounded-[2px] object-cover" />{/if}</span>{/snippet}
+                {#snippet lead()}<span class="grid w-4 shrink-0 place-items-center"><RegionFlag code={c.v} /></span>{/snippet}
               </EntityRow>
             {/each}
           </EntityList>

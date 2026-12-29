@@ -1,8 +1,11 @@
 import { randomBytes } from "node:crypto";
 import path from "node:path";
 import { Elysia } from "elysia";
+import { customMapConnectOrigin } from "./server-settings.js";
 
 const PUBLIC_ROOT = path.resolve("./public");
+const dataDir = () =>
+  process.env.DATA_DIR || path.join(import.meta.dir, "..", "data");
 
 const UNAUTHED_ALLOWLIST = new Set([
   "logo-small.webp",
@@ -144,15 +147,16 @@ const pages = new Map();
 const WIDGET_CDN = "https://cdn.jsdelivr.net/npm/@cap.js/";
 const PAKO = "https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako_inflate.min.js";
 
-const pagePolicy = (nonce) =>
-  [
+export const pagePolicy = (nonce) => {
+  const customMapOrigin = customMapConnectOrigin();
+  return [
     "default-src 'self'",
     `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' 'wasm-unsafe-eval' ${WIDGET_CDN} ${PAKO}`,
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https:",
     "media-src 'self' https: http://localhost:* http://127.0.0.1:*",
     "font-src 'self' data:",
-    `connect-src 'self' ${WIDGET_CDN} https://tiles.openfreemap.org`,
+    `connect-src 'self' ${WIDGET_CDN}${customMapOrigin ? ` ${customMapOrigin}` : ""}`,
     "worker-src 'self' blob:",
     "frame-src https: http://localhost:* http://127.0.0.1:*",
     "frame-ancestors 'none'",
@@ -160,6 +164,7 @@ const pagePolicy = (nonce) =>
     "form-action 'self'",
     "object-src 'none'",
   ].join("; ");
+};
 
 export const servePage = async (
   name,
@@ -216,12 +221,12 @@ const TEXT = /\.(json|svg)$/;
 const WORTH_IT = 1400;
 const zipped = new Map();
 
-const zip = async (rel, file) => {
-  const stamp = file.lastModified;
-  const kept = zipped.get(rel);
+const zip = async (key, file) => {
+  const stamp = `${file.lastModified}:${file.size}`;
+  const kept = zipped.get(key);
   if (kept?.stamp === stamp) return kept.bytes;
   const bytes = Bun.gzipSync(await file.bytes());
-  zipped.set(rel, { stamp, bytes });
+  zipped.set(key, { stamp, bytes });
   return bytes;
 };
 
@@ -237,10 +242,15 @@ export const publicStatic = new Elysia().get(
       return { success: false, error: "Bad request" };
     }
 
-    const resolved = resolveSafePath(rel);
+    let resolved = resolveSafePath(rel);
     if (!resolved) {
       set.status = 404;
       return { success: false, error: "Not found" };
+    }
+
+    if (rel === "assets/countries-110m.json") {
+      const override = path.join(dataDir(), "world-map.json");
+      if (await Bun.file(override).exists()) resolved = override;
     }
 
     const authed = cookie.cap_authed?.value === "yes";
@@ -285,6 +295,6 @@ export const publicStatic = new Elysia().get(
     set.headers.vary = "Accept-Encoding";
     if (!accepts.includes("gzip")) return f;
     set.headers["content-encoding"] = "gzip";
-    return zip(rel, f);
+    return zip(resolved, f);
   },
 );

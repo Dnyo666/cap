@@ -31,10 +31,10 @@ export const ACCOUNT_TEMPLATES = [
   },
   {
     id: "new-country-failures",
-    title: "New country after failed logins",
+    title: "New country / region after failed logins",
     description: "3 or more failed logins in 24 hours",
     rule: {
-      name: "New country after failed logins",
+      name: "New country / region after failed logins",
       action: "challenge",
       match: "all",
       conditions: [

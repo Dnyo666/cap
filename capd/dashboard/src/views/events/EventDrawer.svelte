@@ -34,7 +34,7 @@ import {
   signalInfo,
 } from "../../lib/catalog.svelte.js";
 import { fullFmt, latency } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale } from "../../lib/locale.js";
 import {
   app,
@@ -60,6 +60,7 @@ import {
 import RuleCheck from "../../polish/event-detail/RuleCheck.svelte";
 import { SHORTENED } from "../../polish/event-detail/rule-check.js";
 import Who from "../../polish/event-detail/Who.svelte";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import Unfold from "../../polish/settings-c/Unfold.svelte";
 import { entityHover } from "../accounts/entity/hover.svelte.js";
 import { lazy } from "../accounts/lazy.js";
@@ -102,6 +103,12 @@ const loadMap = lazy(() => import("./IpMap.svelte"));
 let ipMap = $state.raw(null);
 let mapFor = $state(null);
 let mapFailed = $state(null);
+const mapSettings = $derived(app.settings.map ?? {});
+const ipMapMode = $derived(
+  mapSettings.ipMapMode === "tianditu" && !mapSettings.hasTiandituTk
+    ? "offline"
+    : (mapSettings.ipMapMode ?? "offline"),
+);
 
 let blockedIps = $state(null);
 let blockedFor = null;
@@ -1022,7 +1029,7 @@ const shortcut = (ev) => {
                       {#if e.asn_org}{@render fact("Network", network)}{/if}
                       {#snippet location()}
                         {#if e.country}
-                          {#if flagUrl(e.country)}<img src={flagUrl(e.country)} alt="" class="h-3.5 w-[18px] shrink-0 rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" width="18" height="14" />{/if}
+                          <RegionFlag code={e.country} class="h-3.5 w-[18px]" />
                           <Value field="country" value={e.country} text={place} onfilter={pickValue} onmore={onmenu} />
                         {:else}<span class="text-muted-foreground">Unknown</span>{/if}
                       {/snippet}
@@ -1144,12 +1151,22 @@ const shortcut = (ev) => {
                 </History>
               {/if}
 
-              {#if e.lat != null && e.lon != null && mapFailed !== e.id}
+              {#if ipMapMode !== "off" && e.lat != null && e.lon != null && mapFailed !== e.id}
                 <section class="-mx-5 border-t border-border px-5 py-4" aria-label="Map">
                   <div {@attach nearMap} class="relative h-40 overflow-hidden rounded-lg border border-border bg-foreground/[0.03]">
                     {#if mapFor === e.id}
                       {#await ipMap then IpMap}
-                        <div class="absolute inset-0"><IpMap lat={e.lat} lon={e.lon} label={e.city || countryName(e.country)} onfail={() => (mapFailed = e.id)} /></div>
+                        <div class="absolute inset-0">
+                          <IpMap
+                            lat={e.lat}
+                            lon={e.lon}
+                            label={e.city || countryName(e.country)}
+                            mode={ipMapMode}
+                            styleUrl={mapSettings.ipMapStyleUrl ?? ""}
+                            attribution={mapSettings.worldMapAttribution ?? ""}
+                            onfail={() => (mapFailed = e.id)}
+                          />
+                        </div>
                       {:catch}
                         <div class="absolute inset-0 flex flex-col items-center justify-center gap-2 p-3 text-center text-xs text-muted-foreground" role="alert">
                           Couldn't load the map

@@ -18,7 +18,7 @@ const RANGES = [
 ];
 const PARTS = [["n", "Matches", "var(--chart-3)"]];
 const TOPS = [
-  ["country", "Countries", (v) => countryName(v) ?? v],
+  ["country", "Countries / Regions", (v) => countryName(v) ?? v],
   ["asn_org", "Networks", (v) => v],
   ["browser", "Browsers", (v) => v],
 ];

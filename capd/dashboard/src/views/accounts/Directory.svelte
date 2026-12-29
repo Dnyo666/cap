@@ -35,9 +35,10 @@ import { rememberPeople } from "../../lib/account-labels.svelte.js";
 import { api, authHeader, qs, url } from "../../lib/api.js";
 import { firstRows, rowsInView } from "../../lib/first-rows.svelte.js";
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import { app, pageHref, pageQuery, swap } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import { unfoldRow } from "../../polish/settings-c/motion.js";
 import { humanize, signalName } from "../explore/fields.js";
 import { PEOPLE_KINDS } from "../keyTabs.js";
@@ -1024,7 +1025,7 @@ const onkeydown = (e) => {
     <TableCell class="max-w-0 {hide}">
       {#if l.country}
         <span class="flex min-w-0 items-center gap-2" title={[l.city, countryName(l.country)].filter(Boolean).join(", ")}>
-          {#if flagUrl(l.country)}<img src={flagUrl(l.country)} alt="" width="16" height="12" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" />{/if}
+          <RegionFlag code={l.country} />
           <a href={explore(`country:${l.country}`)} class="truncate {linkCls}" title={countryName(l.country)}>{countryName(l.country)}</a>
         </span>
       {:else}
@@ -1079,8 +1080,8 @@ const onkeydown = (e) => {
     {@const country = sameIn(rows, (x) => x.latest?.country)}
     <TableCell class="max-w-0 {hide}">
       <span class="flex min-w-0 items-center gap-2">
-        {#if country && flagUrl(country)}<img src={flagUrl(country)} alt="" width="16" height="12" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" />{/if}
-        <span class="truncate">{country ? countryName(country) : `${nf.format(new Set(rows.map((x) => x.latest?.country).filter(Boolean)).size)} countries`}</span>
+        {#if country}<RegionFlag code={country} />{/if}
+        <span class="truncate">{country ? countryName(country) : `${nf.format(new Set(rows.map((x) => x.latest?.country).filter(Boolean)).size)} countries / regions`}</span>
       </span>
     </TableCell>
   {:else if id === "signals"}
@@ -1239,7 +1240,7 @@ const onkeydown = (e) => {
                         <a href={hrefOf(row)} class="truncate font-medium {linkCls}">{pawName(row.v)}</a>
                       </span>
                     {:else}
-                      {#if flagUrl(l.country)}<img src={flagUrl(l.country)} alt="" width="16" height="12" class="h-3 w-4 shrink-0 rounded-[2px] object-cover @min-[1180px]:hidden" />{/if}
+                      <RegionFlag code={l.country} class="@min-[1180px]:hidden" />
                       <span class="flex min-w-0 flex-col justify-center gap-0.5 leading-tight">
                         <a href={hrefOf(row)} class="truncate font-medium tabular-nums {linkCls}">{row.v}</a>
                         {#if l.org}<span class="truncate text-xs text-muted-foreground @max-[599px]:hidden">{l.org}</span>{/if}

@@ -28,7 +28,7 @@ import {
 
 export const RULE_FIELDS = {
   ip: { type: "string", stage: "request", label: "IP address" },
-  country: { type: "string", stage: "request", label: "Country" },
+  country: { type: "string", stage: "request", label: "Country / Region" },
   asn: { type: "number", stage: "request", label: "ASN" },
   asn_org: { type: "string", stage: "request", label: "Network name" },
   ua: { type: "string", stage: "request", label: "User agent" },

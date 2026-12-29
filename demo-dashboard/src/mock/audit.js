@@ -74,7 +74,7 @@ const DECIDED = {
 const SOURCES = {
   ip: ["IP", "IPs"],
   network: ["network", "networks"],
-  country: ["country", "countries"],
+  country: ["country / region", "countries / regions"],
 };
 
 const blocksEntry = ({ body, res }) => {

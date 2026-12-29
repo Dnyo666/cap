@@ -41,8 +41,13 @@ With the compose files, put these in `.env` next to `docker-compose.yml` and run
 | `ADMIN_KEY_PREVIOUS` | Empty | The old admin key, for one start after you [change it](./index.md#change-the-admin-key). Separate several with commas. |
 | `PORT` | `3000` | Port capd listens on. With the compose files, change `CAP_PORT` instead. |
 | `SERVER_HOSTNAME` | `0.0.0.0` | Address capd listens on. |
-| `DATA_DIR` | `/usr/src/app/data` in Docker | Folder for the DuckDB file and the IP databases. |
+| `DATA_DIR` | `/usr/src/app/data` in Docker | Folder for the DuckDB file, IP databases, and optional `world-map.json` map override. |
 | `CAP_SETTINGS_FILE` | Empty | Path to a [settings file](#settings-file) that capd applies on every start. |
+| `CAP_WORLD_MAP_MODE` | `on` | `on` or `off` to show or hide the choropleth world map across Overview, Events and Share pages. |
+| `CAP_WORLD_MAP_ATTRIBUTION` | Empty | Optional attribution text shown in the map corner (for example, a map review number). |
+| `CAP_IP_MAP_MODE` | `offline` | Map used in the event drawer: `offline` (local vector map, zero external requests), `off`, `tianditu` (server-side proxy), or `custom`. |
+| `CAP_IP_MAP_STYLE_URL` | Empty | `https://` MapLibre style URL when `CAP_IP_MAP_MODE=custom`. Its origin is added to `connect-src` in CSP. |
+| `CAP_IP_MAP_TIANDITU_TK` | Empty | Tianditu (天地图) API key when `CAP_IP_MAP_MODE=tianditu`. Kept server-side and never sent to browsers. |
 | `CAP_UPDATE_CHECK` | On | `0`, `false`, `off` or `no` turns off [update checks](#update-checks) and crash reports. |
 | `CAP_ERROR_REPORTS` | On | `0`, `false`, `off` or `no` turns off crash reports and leaves update checks on. |
 
@@ -143,6 +148,11 @@ capd logs `Applied /etc/cap/settings.json` when it starts. Fields you leave out 
 | `server.duckdbThreads` | `2` | 1 to 64 |
 | `server.disposableUpdates` | `true` | `false` stops the weekly download of [temporary email domains](./account-rules.md#disposable-email-domains) |
 | `server.disposableUrl` | Empty | Address of your own list, a text file with one domain per line |
+| `server.worldMapMode` | `on` | `on` or `off` for the dashboard and share-page world map |
+| `server.worldMapAttribution` | Empty | Optional notice shown in the corner of the map (up to 200 characters) |
+| `server.ipMapMode` | `offline` | `offline` (local vector canvas, no external calls), `off`, `tianditu` or `custom` |
+| `server.ipMapStyleUrl` | Empty | `https://` MapLibre style URL used when `ipMapMode` is `custom` |
+| `server.ipMapTiandituTk` | Empty | Tianditu API key (`tk`) used server-side when `ipMapMode` is `tianditu` |
 | `proxyAuth.mode` | `off` | `off`, `allow` or `require` for [proxy sign-in](#proxy-sign-in), which stays off until the server has a proxy secret |
 | `proxyAuth.header` | `X-Cap-Proxy-Secret` | Name of the header that carries the proxy secret |
 | `loginBackground.mode` | `default` | `default`, `color` or `flag` for the sign-in page. A background image isn't in the file |
@@ -153,7 +163,7 @@ capd logs `Applied /etc/cap/settings.json` when it starts. Fields you leave out 
 
 capd rate-limits challenges per client IP, 30 requests per 5 seconds by default, and ignores forwarding headers until you pick one. Behind a proxy, choose **Cloudflare**, **Vercel** or **Nginx** under **Instance settings > Visitor location > Your proxy or CDN**, or click **Edit header names** to enter your own.
 
-| Preset | IP header | Country header | Network header |
+| Preset | IP header | Country / Region header | Network header |
 | --- | --- | --- | --- |
 | Cloudflare | `CF-Connecting-IP` | `CF-IPCountry` | `CF-IPOrg` |
 | Vercel | `X-Forwarded-For` | `X-Vercel-IP-Country` | None |
@@ -226,6 +236,29 @@ The DB-IP and MaxMind options under **Instance settings > Visitor location** dow
 ```bash
 mkdir -p ./cap-data && sudo chown 1000:1000 ./cap-data
 ```
+
+## Maps {#maps}
+
+Both the choropleth world map and the event-drawer IP location map work **completely offline by default** without calling external tile servers. Configure map behavior under **Instance settings > Visitor location**, via `CAP_SETTINGS_FILE` (`settings.server`), or with the `CAP_WORLD_MAP_*` and `CAP_IP_MAP_*` environment variables.
+
+### Custom World Map Override (`DATA_DIR/world-map.json`)
+
+For strict regulatory deployments that require an operator-supplied official standard map (such as a Tianditu `GS(2024)0650号` base map converted to TopoJSON), place your TopoJSON file at:
+
+```bash
+$DATA_DIR/world-map.json
+```
+
+When present, capd automatically serves `$DATA_DIR/world-map.json` in place of the bundled `public/assets/countries-110m.json` for both the dashboard and public share pages. Pair it with **Map attribution** (`CAP_WORLD_MAP_ATTRIBUTION`) to display the required review number (e.g. `审图号：GS(2024)0650号`).
+
+The TopoJSON must expose `objects.countries` with 3-digit zero-padded ISO 3166-1 numeric feature IDs (for example `"156"` for China) and may optionally include `objects.lines` (`LineString` / `MultiLineString`) for maritime boundary overlays.
+
+### IP Location Map Modes
+
+- **`offline` (default):** Renders a local Canvas vector map around the event coordinates reusing the compliant world TopoJSON. Makes zero external network requests.
+- **`off`:** Hides the event-drawer map completely.
+- **`tianditu`:** Renders Tianditu (`vec_w` + `cva_w`) raster tiles through capd's authenticated same-origin proxy (`/ipmap/tianditu/:layer/:z/:x/:y`). Your `tk` never leaves the server and `Referrer-Policy: same-origin` stays intact.
+- **`custom`:** Loads your own `https://` MapLibre style JSON URL (`ipMapStyleUrl`) and automatically adds its origin to the page's Content-Security-Policy `connect-src`.
 
 ## Health checks
 

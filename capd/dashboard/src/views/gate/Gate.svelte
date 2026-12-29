@@ -14,8 +14,9 @@ import {
 import Icon from "../../components/Icon.svelte";
 import { Card } from "../../components/ui/index.js";
 import { api, liveEvents, qs } from "../../lib/api.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { app, keyHref, navigate, openEvents } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import Breakdown from "../activity/Breakdown.svelte";
 import MetricTiles from "../activity/MetricTiles.svelte";
 import TrafficChart from "../activity/TrafficChart.svelte";
@@ -196,13 +197,12 @@ const tabsFor = (t) => ({
   sources: [
     {
       id: "countries",
-      label: "Countries",
-      column: "Country",
+      label: "Countries / Regions",
+      column: "Country / Region",
       field: "country",
       rows: t?.country,
       name: (r) => countryName(r.value) || r.value,
       icon: flagIcon,
-      image: (r) => flagUrl(r.value),
       risk: true,
       empty: "No location data in this period",
     },
@@ -233,18 +233,8 @@ const tabs = $derived(tabsFor(data?.top));
 </script>
 
 {#snippet flagIcon(r)}
-  {@const src = flagUrl(r.value)}
   <span class="flex w-[18px] shrink-0 items-center justify-center" aria-hidden="true">
-    {#if src}
-      <img
-        {src}
-        alt=""
-        class="h-3.5 w-[18px] rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-        width="18"
-        height="14"
-        onerror={(e) => (e.currentTarget.style.visibility = "hidden")}
-      />
-    {/if}
+    <RegionFlag code={r.value} class="h-3.5 w-[18px]" />
   </span>
 {/snippet}
 

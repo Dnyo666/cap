@@ -6,7 +6,7 @@ export const FIELD_NAMES = {
   fp: ["device", "devices"],
   ip: ["IP", "IPs"],
   asn: ["network", "networks"],
-  country: ["country", "countries"],
+  country: ["country / region", "countries / regions"],
   email_domain: ["email domain", "email domains"],
 };
 

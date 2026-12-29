@@ -1,18 +1,11 @@
-import { countryNames } from "../../lib/geo.js";
-
-const codeOf = new Map(
-  Object.entries(countryNames).map(([code, name]) => [
-    name.toLowerCase(),
-    code,
-  ]),
-);
+import { countryNames, findRegionCode } from "../../lib/geo.js";
 
 export const KIND_LABELS = {
   ip: "IP",
   cidr: "IP range",
   asn: "ASN",
   org: "Network name",
-  country: "Country",
+  country: "Country / Region",
   ua: "User agent",
   visitor: "Device",
   account: "User",
@@ -26,7 +19,7 @@ export const COUNT_LABELS = {
   cidr: ["IP range", "IP ranges"],
   asn: ["ASN", "ASNs"],
   org: ["network name", "network names"],
-  country: ["country", "countries"],
+  country: ["country / region", "countries / regions"],
   ua: ["user agent", "user agents"],
   visitor: ["device", "devices"],
   account: ["user", "users"],
@@ -69,15 +62,9 @@ const tagOf = new Map(
     .map((tag) => [languageName(tag).toLowerCase(), tag]),
 );
 
-const regions = new Intl.DisplayNames(["en"], { type: "region" });
-
 export const countryName = (code) => {
-  try {
-    const name = regions.of(code);
-    return name && name !== code ? name : "";
-  } catch {
-    return "";
-  }
+  const upper = String(code ?? "").toUpperCase();
+  return Object.hasOwn(countryNames, upper) ? countryNames[upper] : "";
 };
 
 const isV4 = (v) => {
@@ -135,7 +122,7 @@ function check(kind, raw) {
     const code = v.toUpperCase();
     return countryName(code)
       ? { value: code }
-      : { value: code, warning: "Unknown country code" };
+      : { value: code, warning: "Unknown country / region code" };
   }
   if (kind === "ua") return { value: v };
   if (kind === "visitor")
@@ -187,7 +174,7 @@ const PREFERRED = {
   user: (v) => [/^[0-9a-f]{16}$/i.test(v) ? "account" : "", v],
   device: (v) => [/^[0-9a-f]{16}$/.test(v) ? "visitor" : "", v],
   asn: (v) => [/^(AS)?\d+$/i.test(v) ? "asn" : "org", v],
-  country: (v) => ["country", codeOf.get(v.toLowerCase()) ?? v],
+  country: (v) => ["country", findRegionCode(v) ?? v],
   ua: (v) => ["ua", v],
   email_domain: (v) => ["email_domain", v],
   origin: (v) => ["origin", v],
@@ -210,7 +197,7 @@ function guess(v, holds) {
   if (/^[0-9a-f:.]+$/i.test(v) && v.split(":").length > 2) return ["ip", v];
   if (/^(AS)?\d+$/i.test(v)) return ["asn", v];
   if (/^[A-Za-z]{2}$/.test(v)) return ["country", v];
-  const code = codeOf.get(v.toLowerCase());
+  const code = findRegionCode(v);
   if (code) return ["country", code];
   if (/^[0-9a-f]{16}$/.test(v)) return ["visitor", v];
   if (/^[^\s/@]+\.[a-z][a-z0-9-]+$/i.test(v)) return ["email_domain", v];

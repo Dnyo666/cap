@@ -1,4 +1,4 @@
-import { countryNames } from "../../lib/geo.js";
+import { countryNames, regionAliases } from "../../lib/geo.js";
 import { parseTarget } from "../key-settings/target.js";
 import { plain } from "./match.js";
 
@@ -71,13 +71,21 @@ export function findTargets(text, { networks = [], short = false } = {}) {
     out.push(country(t.value, true));
   const wanted = plain(q);
   if (wanted.length > 2) {
+    const seen = new Set(out.map((x) => x.value));
     for (const [code, name] of Object.entries(countryNames))
+      if (out.length < 2 && !seen.has(code) && plain(name).startsWith(wanted)) {
+        seen.add(code);
+        out.push(country(code, false));
+      }
+    for (const [alias, code] of Object.entries(regionAliases))
       if (
         out.length < 2 &&
-        code !== out[0]?.value &&
-        plain(name).startsWith(wanted)
-      )
+        !seen.has(code) &&
+        plain(alias).startsWith(wanted)
+      ) {
+        seen.add(code);
         out.push(country(code, false));
+      }
     for (const n of networks
       .filter(
         (n) =>

@@ -23,9 +23,10 @@ import {
   toast,
 } from "../../components/cap/index.js";
 import { api } from "../../lib/api.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { keyHref } from "../../lib/state.svelte.js";
 import { liftToasts } from "../../components/ui/toast.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import { DURATIONS } from "../accounts/blocking.svelte.js";
 import BrowserIcon from "../activity/BrowserIcon.svelte";
 import NetworkLogo from "../events/NetworkLogo.svelte";
@@ -51,12 +52,12 @@ let {
 const KINDS = [
   ["network", "Networks"],
   ["ip", "IPs"],
-  ["country", "Countries"],
+  ["country", "Countries / Regions"],
 ];
 const NOUNS = {
   ip: ["IP", "IPs"],
   network: ["network", "networks"],
-  country: ["country", "countries"],
+  country: ["country / region", "countries / regions"],
 };
 const FILTERS = { ip: "ip", network: "asn", country: "country" };
 const BLOCK_CAP = 10_000;
@@ -326,7 +327,7 @@ const href = (r) =>
             <span role="presentation" class="grid shrink-0" onclickcapture={(e) => (ranged = e.shiftKey)} onkeydowncapture={(e) => (ranged = e.shiftKey)}>
               <Checkbox label="Select {label(r)}" disabled={busy || r.blocked} checked={!r.blocked && (everything || picked.has(r.value))} onchange={(on) => pick(r, on)} />
             </span>
-            {#if kind === "network"}<NetworkLogo asn={r.value} />{:else if flagUrl(r.country)}<img src={flagUrl(r.country)} alt={kind === "ip" ? countryName(r.country) : ""} title={kind === "ip" ? countryName(r.country) : undefined} width="16" height="12" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" />{/if}
+            {#if kind === "network"}<NetworkLogo asn={r.value} />{:else}<RegionFlag code={r.country} alt={kind === "ip" ? countryName(r.country) : ""} title={kind === "ip" ? countryName(r.country) : undefined} />{/if}
             <a href={href(r)} class="min-w-0 truncate rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:underline {kind === 'ip' ? 'max-w-[60%] shrink-0 font-mono text-[13px]' : ''}" {@attach entityHover({ ip: "ip", network: "network" }[kind], r.value, { siteKey, known: { country: r.country, org: r.org } })}>{label(r)}</a>
             {#if kind === "ip"}<span class="min-w-0 truncate text-xs text-muted-foreground" title={r.org}>{r.org ?? ""}</span>{/if}
             <span class="ms-auto flex shrink-0 items-center gap-3 tabular-nums">{#if r.blocked}<Tag>Blocked</Tag>{/if}{nf.format(r.n)}</span>

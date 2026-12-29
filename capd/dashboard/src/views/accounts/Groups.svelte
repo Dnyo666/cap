@@ -25,9 +25,9 @@ import {
 } from "../../components/ui/index.js";
 import { qs } from "../../lib/api.js";
 import { ago } from "../../lib/format.js";
-import { flagUrl } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import { app, go, pageHref, pageQuery, swap } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import BrowserIcon from "../activity/BrowserIcon.svelte";
 import OsIcon from "../activity/OsIcon.svelte";
 import NetworkLogo from "../events/NetworkLogo.svelte";
@@ -47,8 +47,8 @@ const PAGE = 50;
 const VIEWS = {
   network: { title: "Network", noun: ["network", "networks"], entry: "asn" },
   country: {
-    title: "Country",
-    noun: ["country", "countries"],
+    title: "Country / Region",
+    noun: ["country / region", "countries / regions"],
     entry: "country",
   },
   browser: { title: "Browser", noun: ["browser", "browsers"] },
@@ -253,7 +253,7 @@ const shareOf = ({ blocked, users }) =>
             <TableCell class="max-w-0 ps-4! md:ps-5!">
               <span class="flex min-w-0 items-center gap-2">
                 {#if kind === "country"}
-                  {#if flagUrl(row.value)}<img src={flagUrl(row.value)} alt="" width="16" height="12" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" />{/if}
+                  <RegionFlag code={row.value} />
                 {:else if kind === "network"}<NetworkLogo asn={row.value} />
                 {:else if kind === "os"}<OsIcon name={row.value} />
                 {:else if kind === "browser"}<BrowserIcon name={row.value} />

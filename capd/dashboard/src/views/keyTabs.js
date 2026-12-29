@@ -9,7 +9,7 @@ const ACCOUNT_TABS = [
   { id: "devices", label: "Devices" },
   { id: "ips", label: "IPs" },
   { id: "networks", label: "Networks" },
-  { id: "countries", label: "Countries" },
+  { id: "countries", label: "Countries / Regions" },
   { id: "browsers", label: "Browsers" },
   { id: "systems", label: "Operating systems" },
   { id: "domains", label: "Email domains" },

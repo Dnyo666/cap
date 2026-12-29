@@ -37,7 +37,7 @@ const TAKEOVER = {
   "signal:impossible_travel": "impossible travel",
   "account:account_many_failures": "repeated wrong passwords",
   "account:new_network_after_failures": "new network after failures",
-  "signal:new_country": "new country",
+  "signal:new_country": "new country / region",
   "signal:new_device": "new device",
   "signal:new_isp": "new network",
 };

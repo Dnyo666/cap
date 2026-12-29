@@ -40,7 +40,7 @@ const COPY = {
   visitor: ["Devices to watch", "Add device to list"],
   email_domain: ["Email domains to watch", "Add domain to list"],
   asn: ["Networks to watch", "Add network to list"],
-  country: ["Countries to watch", "Add country to list"],
+  country: ["Countries / regions to watch", "Add country / region to list"],
 };
 const [placeholder, confirmLabel] = $derived(COPY[kind] ?? COPY.account);
 

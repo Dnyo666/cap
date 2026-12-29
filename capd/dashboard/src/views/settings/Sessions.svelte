@@ -8,9 +8,10 @@ import {
 } from "../../components/cap/index.js";
 import { api } from "../../lib/api.js";
 import { ago, fullFmt, until } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { samples } from "../../lib/samples.js";
 import { confirm, toast } from "../../lib/ui.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import { device } from "../../polish/instance-settings/device.js";
 import { unfold } from "../../polish/settings-c/motion.js";
 import Ready from "../../polish/settings-c/Ready.svelte";
@@ -121,7 +122,6 @@ const revoke = async (s) => {
       {#each rows as s (s.token)}
         {@const current = isCurrent(s)}
         {@const d = device(s)}
-        {@const flag = flagUrl(s.country)}
         <li class="grid" transition:unfold><div class="min-h-0 min-w-0"><div class="flex min-h-13 items-center gap-3 py-2.5">
           <span class="flex shrink-0 text-muted-foreground" aria-hidden="true">
             {#if d?.phone}
@@ -141,7 +141,7 @@ const revoke = async (s) => {
             </p>
             <p class="min-w-0 text-sm text-muted-foreground tabular-nums" title={stamp(s)}>
               {#if s.country}
-                <span class="whitespace-nowrap">{#if flag}<img src={flag} alt="" width="16" height="12" class="me-1.5 inline-block h-3 w-4 rounded-[2px] object-cover align-[-1px]" />{/if}{countryName(s.country.toUpperCase())},</span>
+                <span class="whitespace-nowrap"><RegionFlag code={s.country} class="me-1.5 align-[-1px]" />{countryName(s.country.toUpperCase())},</span>
               {/if}
               {details(s)}
             </p>

@@ -5,9 +5,10 @@ import Icon from "../../components/Icon.svelte";
 import { accountLabels } from "../../lib/account-labels.svelte.js";
 import { ruleLabel } from "../../lib/catalog.svelte.js";
 import { compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { pageHref } from "../../lib/state.svelte.js";
 import { readyOnRest } from "../../polish/event-detail/known.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import Unfold from "../../polish/settings-c/Unfold.svelte";
 import NetworkLogo from "../events/NetworkLogo.svelte";
 import {
@@ -160,7 +161,7 @@ const labelOf = (e) => e.label ?? accountLabels[e.account];
   <span class="flex min-w-0 flex-col @max-3xl:flex-row @max-3xl:flex-wrap @max-3xl:items-center @max-3xl:gap-x-3">
     {#if e.country}
       <span class="flex min-w-0 items-center gap-1.5 text-[13px]">
-        {#if flagUrl(e.country)}<img src={flagUrl(e.country)} alt="" class="h-3 w-4 shrink-0 rounded-[2px]" />{/if}
+        <RegionFlag code={e.country} />
         <span class="truncate" title={place(e)}>{place(e)}</span>
       </span>
     {/if}

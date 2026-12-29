@@ -4,10 +4,10 @@ import { SvelteSet } from "svelte/reactivity";
 import { Button, Empty, Icon, Select } from "../../components/cap/index.js";
 import { api } from "../../lib/api.js";
 import { loadCatalog } from "../../lib/catalog.svelte.js";
-import { flagUrl } from "../../lib/geo.js";
-import { locale } from "../../lib/locale.js";
+import { countryName } from "../../lib/geo.js";
 import { app, pageHref } from "../../lib/state.svelte.js";
 import { undoable } from "../../lib/ui.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import SlimCard from "../protection/SlimCard.svelte";
 import Avatar from "./Avatar.svelte";
 import EntityList from "./entity/EntityList.svelte";
@@ -18,7 +18,6 @@ import { early, keep, recall } from "./place.js";
 import { userName } from "./profile.js";
 
 const sk = app.key.siteKey;
-const countries = new Intl.DisplayNames(locale, { type: "region" });
 
 const KEPT = `metrics|${sk}`;
 let data = $state(recall(KEPT));
@@ -73,13 +72,7 @@ const href = (m, v) =>
 
 const valueText = (m, v) => {
   if (m.per === "account") return userName(v.label, v.value);
-  if (m.per === "country") {
-    try {
-      return countries.of(v.value) ?? v.value;
-    } catch {
-      return v.value;
-    }
-  }
+  if (m.per === "country") return countryName(v.value) || v.value;
   if (m.per === "asn") return `AS${v.value}`;
   return v.value;
 };
@@ -149,7 +142,7 @@ const current = $derived(
           {@const text = valueText(m, v)}
           <EntityRow href={href(m, v)} primary={text} title={text} count={v.count}>
             {#snippet lead()}
-              {#if m.per === "account"}<Avatar text={v.label} account={v.value} />{:else if m.per === "country" && flagUrl(v.value)}<img src={flagUrl(v.value)} alt="" width="16" height="12" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" />{/if}
+              {#if m.per === "account"}<Avatar text={v.label} account={v.value} />{:else if m.per === "country"}<RegionFlag code={v.value} />{/if}
             {/snippet}
           </EntityRow>
         {/each}

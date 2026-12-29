@@ -4,8 +4,9 @@ import Icon from "../../components/Icon.svelte";
 import { accountLabels, wantLabels } from "../../lib/account-labels.svelte.js";
 import { api, qs } from "../../lib/api.js";
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { pageHref } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import NetworkLogo from "../events/NetworkLogo.svelte";
 import BlockStatus from "./BlockStatus.svelte";
 import { byText, isKeyList } from "./blocking.svelte.js";
@@ -83,7 +84,7 @@ const linkTo = (to, value, text) => ({
 const placeOf = (countries) => {
   if (!countries?.length) return null;
   if (countries.length > 1)
-    return plural(countries.length, "country", "countries");
+    return plural(countries.length, "country / region", "countries / regions");
   const [c] = countries;
   return [c.city, countryName(c.v) || c.v].filter(Boolean).join(", ");
 };
@@ -206,7 +207,7 @@ const ipFacts = () => {
     },
     network.country && {
       label: "Location",
-      flag: flagUrl(network.country),
+      flagCode: network.country,
       parts: [placeOf([{ v: network.country, city: network.city }])],
     },
     {
@@ -264,7 +265,7 @@ const facts = $derived(
     <dd class="flex min-w-0 items-start gap-1.5 tabular-nums">
       {#if f.score != null}<ScoreRing value={f.score} label="Risk" size="xs" class="-my-0.5" />{/if}
       {#if f.alert}<Icon name="alert" size={14} class="mt-[3px] shrink-0 text-destructive" />{/if}
-      {#if f.flag}<img src={f.flag} alt="" width="16" height="12" class="mt-1 h-3 w-4 shrink-0 rounded-[2px]" />{/if}
+      {#if f.flagCode}<RegionFlag code={f.flagCode} class="mt-1" />{/if}
       {#if f.asn}<NetworkLogo asn={f.asn} />{/if}
       {#if f.lines}
         <span class="flex min-w-0 flex-col">{#each f.lines as line, j (j)}<span class="text-pretty">{line}</span>{/each}</span>

@@ -1,8 +1,9 @@
 <script>
 import { More } from "../../components/cap/index.js";
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { app, pageHref } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import NetworkLogo from "../events/NetworkLogo.svelte";
 import { entityHover } from "./entity/hover.svelte.js";
 import { rowPress } from "./entity/row-press.js";
@@ -42,7 +43,7 @@ const under = (ip) =>
         <tr {@attach rowPress} class="cursor-pointer border-t border-border/60 [&>td]:py-2 [&>td]:text-end [@media(hover:hover)]:hover:bg-nav-hover">
           <td class="text-start!">
             <span class="flex min-w-0 items-center gap-3">
-              <span class="grid w-4 shrink-0 place-items-center">{#if flagUrl(ip.country)}<img src={flagUrl(ip.country)} alt={placeOf(ip)} title={placeOf(ip)} width="16" height="12" class="h-3 w-4 rounded-[2px] object-cover" />{/if}</span>
+              <span class="grid w-4 shrink-0 place-items-center"><RegionFlag code={ip.country} alt={placeOf(ip)} title={placeOf(ip)} /></span>
               <span class="flex min-w-0 flex-col">
                 <a href={pageHref(`/keys/${siteKey}/ips/${encodeURIComponent(ip.ip)}`)} data-open class="truncate rounded-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring" {@attach entityHover("ip", ip.ip, { siteKey })}>{ip.ip}</a>
                 <span class="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">

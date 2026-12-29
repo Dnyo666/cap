@@ -150,4 +150,42 @@ if (!redisAvailable) {
     expect(await users("f=-country:FR")).toEqual([2, 3, 4]);
     expect(await users("f=asn:24940&preset=new")).toEqual([3]);
   });
+
+  test("returns compliant region names for CN, TW, HK, MO, XK", async () => {
+    const { json: k2 } = await call("POST", "/server/keys", admin, {
+      name: "Regions",
+    });
+    const sk2 = k2.siteKey;
+    await call("PUT", `/server/keys/${sk2}/config`, admin, {
+      account: { enabled: true },
+    });
+    for (const [i, code] of ["CN", "TW", "HK", "MO", "XK"].entries())
+      events.recordEvent({
+        site_key: sk2,
+        type: "account",
+        account: hash(100 + i),
+        action: "login:succeeded",
+        outcome: "pass",
+        country: code,
+        asn: 4134,
+        asn_org: "TestNet",
+        browser: "Chrome",
+        os: "Linux",
+        ip: `203.0.113.${50 + i}`,
+        ts: now - (i + 1) * HOUR,
+      });
+    await events.flush();
+    await events.flush();
+    const { rows } = (
+      await call("GET", `/server/keys/${sk2}/user-groups?by=country`, admin)
+    ).json;
+    const byCode = Object.fromEntries(rows.map((r) => [r.value, r.name]));
+    expect(byCode).toEqual({
+      CN: "China",
+      TW: "Taiwan, China",
+      HK: "Hong Kong, China",
+      MO: "Macao, China",
+      XK: "Kosovo (Serbia)",
+    });
+  });
 }

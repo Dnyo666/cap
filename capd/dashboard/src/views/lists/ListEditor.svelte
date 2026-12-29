@@ -19,6 +19,7 @@ import { ago, compact, fullFmt, until } from "../../lib/format.js";
 import { nf } from "../../lib/locale.js";
 import { app } from "../../lib/state.svelte.js";
 import { confirm, copy, toast } from "../../lib/ui.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import {
   COUNT_LABELS,
   countryName,
@@ -31,7 +32,7 @@ import {
   stripLines,
 } from "../../polish/lists-hooks/entries.js";
 import { deleteList } from "../accounts/delete-list.js";
-import { countryFlag, TTL_OPTIONS } from "../events/labels.js";
+import { TTL_OPTIONS } from "../events/labels.js";
 import { accountsOn } from "../keyTabs.js";
 import { rulesOf } from "../rules/list-actions.js";
 import { windowed } from "./windowed.svelte.js";
@@ -522,7 +523,7 @@ async function remove() {
                     class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-xs {p.status === 'invalid' || p.status === 'duplicate' ? 'bg-destructive/10 text-destructive' : p.status === 'existing' ? 'bg-muted/50 text-muted-foreground' : 'bg-muted'}"
                     title={p.reason ? `Line ${p.line}: ${p.reason}` : `Line ${p.line}`}
                   >
-                    {#if p.kind === "country" && p.status === "new" && !p.reason}<span aria-hidden="true">{countryFlag(p.value)}</span>{/if}
+                    {#if p.kind === "country" && p.status === "new" && !p.reason}<RegionFlag code={p.value} />{/if}
                     <span class="truncate font-mono {p.status === 'existing' ? 'line-through decoration-muted-foreground/50' : ''}">{chipValue(p)}</span>
                     <span class="shrink-0 {p.status === 'new' ? 'text-muted-foreground' : 'opacity-80'}">{p.status === "new" ? (p.reason || (p.kind === "country" ? countryName(p.value) : p.kind === "lang" ? languageName(p.value) : KIND_LABELS[p.kind])) : p.reason}</span>
                   </li>
@@ -532,7 +533,7 @@ async function remove() {
             {:else if HELP[list?.kind]}
               <p class="text-xs text-pretty text-muted-foreground">{HELP[list.kind]}</p>
             {:else if !["user", "device"].includes(list?.kind)}
-              <p class="text-xs text-pretty text-muted-foreground">Paste IPs, ranges, ASNs, country codes, email domains or user agents. An email domain also covers its subdomains. Start a line with <code class="font-mono text-[0.9em]">account:</code> for an account hash from the dashboard, <code class="font-mono text-[0.9em]">org:</code> for a network name, <code class="font-mono text-[0.9em]">site:</code> for a website or <code class="font-mono text-[0.9em]">lang:</code> for a language, and end it with <code class="font-mono text-[0.9em]"># note</code> to label it.</p>
+              <p class="text-xs text-pretty text-muted-foreground">Paste IPs, ranges, ASNs, country or region codes, email domains or user agents. An email domain also covers its subdomains. Start a line with <code class="font-mono text-[0.9em]">account:</code> for an account hash from the dashboard, <code class="font-mono text-[0.9em]">org:</code> for a network name, <code class="font-mono text-[0.9em]">site:</code> for a website or <code class="font-mono text-[0.9em]">lang:</code> for a language, and end it with <code class="font-mono text-[0.9em]"># note</code> to label it.</p>
             {/if}
           </div>
           <div class="flex flex-wrap items-center gap-2">
@@ -589,7 +590,7 @@ async function remove() {
           {/if}
           {#if probe}
             <p class="text-sm text-pretty {shown.length ? 'text-foreground' : 'text-muted-foreground'}" role="status">
-              {shown.length ? `${filter.trim()} matches ${plural(shown.length, "entry", "entries")} on this list.` : `${filter.trim()} isn't on this list or inside any of its ranges.${view.items.some((i) => i.kind === "asn" || i.kind === "country") ? " Its network and country entries can still match it." : ""}`}
+              {shown.length ? `${filter.trim()} matches ${plural(shown.length, "entry", "entries")} on this list.` : `${filter.trim()} isn't on this list or inside any of its ranges.${view.items.some((i) => i.kind === "asn" || i.kind === "country") ? " Its network and country / region entries can still match it." : ""}`}
             </p>
           {/if}
           {#if !view.items.length}
@@ -607,9 +608,9 @@ async function remove() {
                     <TableCell class="w-full max-w-0 py-0 ps-0">
                       <span class="flex min-w-0 flex-col">
                         <span class="truncate" title={label ? `${label}, ${i.value}` : i.value}>
-                          {#if i.kind === "country"}<span class="me-1.5">{countryFlag(i.value)}</span>{/if}{#if label}<span class="text-sm">{label}</span>{:else}<code class="font-mono text-xs">{i.kind === "asn" ? `AS${i.value}` : i.value}</code>{/if}
+                          {#if i.kind === "country"}<RegionFlag code={i.value} class="me-1.5 align-middle" />{/if}{#if label}<span class="text-sm">{label}</span>{:else}<code class="font-mono text-xs">{i.kind === "asn" ? `AS${i.value}` : i.value}</code>{/if}
                         </span>
-                        <span class="truncate text-xs text-muted-foreground" title={i.note || undefined}>{[i.kind === "country" ? countryName(i.value) || "Country" : i.kind === "lang" ? languageName(i.value) || "Language" : label ? `Account ${i.value}` : (KIND_LABELS[i.kind] ?? i.kind), i.note, hitOf(i) && i.expires ? `ends in ${until(i.expires)}` : ""].filter(Boolean).join(", ")}</span>
+                        <span class="truncate text-xs text-muted-foreground" title={i.note || undefined}>{[i.kind === "country" ? countryName(i.value) || "Country / Region" : i.kind === "lang" ? languageName(i.value) || "Language" : label ? `Account ${i.value}` : (KIND_LABELS[i.kind] ?? i.kind), i.note, hitOf(i) && i.expires ? `ends in ${until(i.expires)}` : ""].filter(Boolean).join(", ")}</span>
                       </span>
                     </TableCell>
                     {@const h = hitOf(i)}

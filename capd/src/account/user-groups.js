@@ -1,5 +1,6 @@
 import { getStore } from "../events/index.js";
 import { profileQueries } from "../events/profile-queries.js";
+import { regionName } from "../geo-names.js";
 
 const share = (row) => row.blocked / row.users;
 
@@ -10,12 +11,8 @@ export const GROUP_SORTS = {
   last: (a, b) => b.last - a.last,
 };
 
-const countries = new Intl.DisplayNames(["en"], {
-  type: "region",
-  fallback: "code",
-});
 const countryName = (code) =>
-  /^[A-Z]{2}$/.test(code) ? countries.of(code) : code;
+  /^[A-Z]{2}$/.test(code) ? regionName(code) : code;
 
 export async function listUserGroups(
   ctx,

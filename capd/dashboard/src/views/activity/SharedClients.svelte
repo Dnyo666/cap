@@ -20,7 +20,7 @@ const percent = (s) => (s && s < 0.01 ? "<1%" : `${Math.round(s * 100)}%`);
       <span class="text-start! @max-2xl:hidden">Client</span>
       <span>IPs</span>
       <span class="@max-2xl:hidden">Networks</span>
-      <span class="@max-2xl:hidden">Countries</span>
+      <span class="@max-2xl:hidden">Countries / Regions</span>
       <span class="@max-2xl:hidden">Flagged or blocked</span>
       <span>Events</span>
       <span class="@max-2xl:hidden">Last seen</span>
@@ -37,7 +37,7 @@ const percent = (s) => (s && s < 0.01 ? "<1%" : `${Math.round(s * 100)}%`);
             <span class="truncate text-muted-foreground @max-2xl:hidden">{r.browser || "Unknown"} on {r.os || "unknown"}</span>
             <span class="text-end font-medium tabular-nums">{r.ips}<span class="sr-only"> IPs</span></span>
             <span class="text-end text-muted-foreground tabular-nums @max-2xl:hidden">{r.networks}<span class="sr-only"> networks</span></span>
-            <span class="text-end text-muted-foreground tabular-nums @max-2xl:hidden">{r.countries}<span class="sr-only"> countries</span></span>
+            <span class="text-end text-muted-foreground tabular-nums @max-2xl:hidden">{r.countries}<span class="sr-only"> countries / regions</span></span>
             <span class="text-end tabular-nums @max-2xl:hidden {share >= 0.25 ? 'font-medium text-destructive' : 'text-muted-foreground'}">{percent(share)}<span class="sr-only"> flagged or blocked</span></span>
             <span class="text-end font-medium tabular-nums">{compact(r.n)}<span class="sr-only"> events</span></span>
             <span class="text-end text-muted-foreground tabular-nums @max-2xl:hidden">{ago(r.last)}</span>

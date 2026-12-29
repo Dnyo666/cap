@@ -7,6 +7,7 @@ import { getQueries } from "./events/index.js";
 import { publicOrigin } from "./oauth.js";
 import valkeyRateLimit from "./ratelimit.js";
 import { openSecret, sealSecret } from "./secret-box.js";
+import { publicMapSettings } from "./server-settings.js";
 import { shareImage } from "./share-image.js";
 import {
   shareNumber,
@@ -276,7 +277,7 @@ export const shareServer = new Elysia({
         set.headers.location = "../share";
         return "";
       }
-      return servePage("share.html", set);
+      return servePage("share.html", set, { map: publicMapSettings() });
     },
     { detail: { hide: true } },
   )

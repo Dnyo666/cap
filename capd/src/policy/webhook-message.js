@@ -464,7 +464,7 @@ export function formatMessage(payload, { keyName, dashboard, ruleNames } = {}) {
         ),
       ],
       ["Accounts", counts(rows, accountText)],
-      ["Countries", counts(rows, (e) => e.country)],
+      ["Countries / Regions", counts(rows, (e) => e.country)],
       ["Networks", counts(rows, (e) => e.asn_org)],
       ["Sites", counts(rows, (e) => e.origin)],
       ["Site key", key],

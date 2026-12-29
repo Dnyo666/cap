@@ -1,13 +1,35 @@
 <script module>
 import { feature } from "topojson-client";
 import { url } from "../../lib/api.js";
-import { countryCentroids, numericToAlpha2 } from "../../lib/world.js";
+import {
+  countryCentroids,
+  numericToAlpha2,
+  regionCentroids,
+} from "../../lib/world.js";
 
-const LAT_MIN = -60;
-const LAT_MAX = 85;
-const RATIO = 2.4;
-const WIDE = 1000;
-const HIGH = WIDE / RATIO;
+export const LAT_MIN = -60;
+export const LAT_MAX = 85;
+export const RATIO = 2.4;
+export const WIDE = 1000;
+export const HIGH = WIDE / RATIO;
+
+const projectCoords = (ring) => {
+  let shift = 0;
+  let lo = Infinity;
+  let hi = -Infinity;
+  const lons = ring.map(([lon], i) => {
+    if (i && Math.abs(lon - ring[i - 1][0]) > 180)
+      shift += lon > ring[i - 1][0] ? -360 : 360;
+    const v = lon + shift;
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+    return v;
+  });
+  const copies = [0];
+  if (hi > 180) copies.push(-360);
+  if (lo < -180) copies.push(360);
+  return { lons, copies };
+};
 
 const shapeOf = ({ id, geometry }) => {
   const path = new Path2D();
@@ -18,20 +40,7 @@ const shapeOf = ({ id, geometry }) => {
   const { type, coordinates } = geometry;
   for (const poly of type === "Polygon" ? [coordinates] : coordinates) {
     for (const ring of poly) {
-      let shift = 0;
-      let lo = Infinity;
-      let hi = -Infinity;
-      const lons = ring.map(([lon], i) => {
-        if (i && Math.abs(lon - ring[i - 1][0]) > 180)
-          shift += lon > ring[i - 1][0] ? -360 : 360;
-        const v = lon + shift;
-        lo = Math.min(lo, v);
-        hi = Math.max(hi, v);
-        return v;
-      });
-      const copies = [0];
-      if (hi > 180) copies.push(-360);
-      if (lo < -180) copies.push(360);
+      const { lons, copies } = projectCoords(ring);
       for (const offset of copies) {
         ring.forEach(([, lat], i) => {
           const x = ((lons[i] + offset + 180) / 360) * WIDE;
@@ -49,26 +58,61 @@ const shapeOf = ({ id, geometry }) => {
   return { code: numericToAlpha2[String(id)], path, left, right, above, below };
 };
 
-let world;
-export const loadWorld = () => {
-  world ??= fetch(url("public/assets/countries-110m.json"))
+const lineOf = ({ geometry, properties }) => {
+  const path = new Path2D();
+  const { type, coordinates } = geometry;
+  const segments = type === "LineString" ? [coordinates] : coordinates;
+  let maxSpan = 0;
+  for (const seg of segments) {
+    if (!seg?.length) continue;
+    const { lons, copies } = projectCoords(seg);
+    let span = 0;
+    for (let i = 1; i < seg.length; i++)
+      span += Math.hypot(lons[i] - lons[i - 1], seg[i][1] - seg[i - 1][1]);
+    if (span > maxSpan) maxSpan = span;
+    for (const offset of copies) {
+      seg.forEach(([, lat], i) => {
+        const x = ((lons[i] + offset + 180) / 360) * WIDE;
+        const y = ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * HIGH;
+        path[i ? "lineTo" : "moveTo"](x, y);
+      });
+    }
+  }
+  return {
+    path,
+    kind: properties?.kind ?? "maritime-boundary",
+    continuous: segments.length < 4 && maxSpan > 10,
+  };
+};
+
+let worldData;
+export const loadWorldData = () => {
+  worldData ??= fetch(url("public/assets/countries-110m.json"))
     .then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.json();
     })
-    .then((topo) =>
-      feature(topo, topo.objects.countries)
+    .then((topo) => {
+      const shapes = feature(topo, topo.objects.countries)
         .features.filter(
           (f) => String(f.id) !== "010" && /Polygon$/.test(f.geometry?.type),
         )
-        .map(shapeOf),
-    )
+        .map(shapeOf);
+      const lines = topo.objects?.lines
+        ? feature(topo, topo.objects.lines)
+            .features.filter((f) => /LineString$/.test(f.geometry?.type))
+            .map(lineOf)
+        : [];
+      return { shapes, lines };
+    })
     .catch((e) => {
-      world = null;
+      worldData = null;
       throw e;
     });
-  return world;
+  return worldData;
 };
+
+export const loadWorld = () => loadWorldData().then((d) => d.shapes);
 </script>
 
 <script>
@@ -77,9 +121,27 @@ export const loadWorld = () => {
   import { Button } from "../../components/cap/index.js";
   import { compact } from "../../lib/format.js";
   import CountryCard from "../../polish/geo/CountryCard.svelte";
-  import { countryName, flagUrl } from "../../lib/geo.js";
+  import RegionFlag from "../../polish/geo/RegionFlag.svelte";
+  import {
+    countryName,
+    parentRegion,
+    regionParent,
+    regionSubLabel,
+  } from "../../lib/geo.js";
 
   let { values = {}, color = "var(--chart-3)", diverging = false, describe, onpick, countries, highlight = null, points = [], onpoint, class: klass = "" } = $props();
+
+  const readMapConfig = () => {
+    const m = globalThis.__CAP_MAP__ ?? globalThis.CAP_PAGE?.map;
+    return {
+      worldMapMode: m?.worldMapMode === "off" ? "off" : "on",
+      worldMapAttribution:
+        typeof m?.worldMapAttribution === "string" ? m.worldMapAttribution : "",
+    };
+  };
+
+  let mapConfig = $state(readMapConfig());
+  const disabled = $derived(mapConfig.worldMapMode === "off");
 
   const worldH = () => size.w / RATIO;
 
@@ -87,6 +149,7 @@ export const loadWorld = () => {
   let land = $state();
   let canvas = $state();
   let shapes = $state.raw([]);
+  let lines = $state.raw([]);
   let failed = $state(false);
   let size = $state({ w: 0, h: 0 });
   let theme = $state(0);
@@ -101,6 +164,80 @@ export const loadWorld = () => {
   const MAX_ZOOM = 8;
 
   const project = (lat, lon) => [((lon + 180) / 360) * size.w, ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * worldH()];
+
+  const childrenOf = (parent) =>
+    Object.entries(regionParent)
+      .filter(([, p]) => p === parent)
+      .map(([c]) => c);
+
+  const mappedValues = $derived.by(() => {
+    const rawList = Object.values(values).filter((v) => v > 0);
+    const isShare =
+      !diverging &&
+      rawList.length > 0 &&
+      rawList.every((v) => v <= 1) &&
+      rawList.some((v) => !Number.isInteger(v));
+
+    if (countries?.current && (diverging || isShare)) {
+      const curAgg = new Map();
+      for (const r of countries.current) {
+        const p = parentRegion(r.value);
+        const cur = curAgg.get(p) ?? { n: 0, blocked: 0 };
+        cur.n += r.n ?? 0;
+        cur.blocked += r.blocked ?? 0;
+        curAgg.set(p, cur);
+      }
+      if (isShare) {
+        const out = {};
+        for (const [code, r] of curAgg)
+          out[code] = r.n >= 5 ? r.blocked / r.n : 0;
+        return out;
+      }
+      const prevAgg = new Map();
+      for (const r of countries.previous ?? []) {
+        const p = parentRegion(r.value);
+        prevAgg.set(p, (prevAgg.get(p) ?? 0) + (r.n ?? 0));
+      }
+      const out = {};
+      for (const [code, r] of curAgg) {
+        const p = prevAgg.get(code) ?? 0;
+        if (p || r.n >= 5)
+          out[code] = p ? Math.max(-1, Math.min(1, (r.n - p) / p)) : 1;
+      }
+      return out;
+    }
+
+    const out = {};
+    if (diverging) {
+      const buckets = new Map();
+      for (const [code, v] of Object.entries(values)) {
+        if (v == null) continue;
+        const p = parentRegion(code);
+        if (!buckets.has(p)) buckets.set(p, []);
+        buckets.get(p).push(v);
+      }
+      for (const [p, list] of buckets)
+        out[p] = list.reduce((a, b) => a + b, 0) / list.length;
+      return out;
+    }
+
+    for (const [code, v] of Object.entries(values)) {
+      if (v == null) continue;
+      const p = parentRegion(code);
+      out[p] = (out[p] ?? 0) + v;
+    }
+    return out;
+  });
+
+  const subEntriesFor = (code) => {
+    const kids = childrenOf(code);
+    if (!kids.length) return [];
+    const entries = [code, ...kids]
+      .filter((c) => values[c] != null && values[c] !== 0)
+      .map((c) => ({ code: c, value: values[c], text: describe?.(c) || "" }));
+    const hasChild = entries.some((e) => e.code !== code);
+    return hasChild ? entries.sort((a, b) => b.value - a.value) : [];
+  };
 
   const dots = $derived.by(() => {
     if (!size.w || !size.h) return [];
@@ -153,7 +290,7 @@ export const loadWorld = () => {
 
   const legend = $derived.by(() => {
     if (diverging) return null;
-    const list = Object.values(values).filter((v) => v > 0);
+    const list = Object.values(mappedValues).filter((v) => v > 0);
     if (!list.length) return null;
     const share = list.every((v) => v <= 1) && list.some((v) => !Number.isInteger(v));
     const top = Math.max(...list);
@@ -165,7 +302,7 @@ export const loadWorld = () => {
   });
 
   const order = $derived(
-    Object.entries(values)
+    Object.entries(mappedValues)
       .filter(([code, v]) => v && countryCentroids[code])
       .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
       .map(([code]) => code),
@@ -184,8 +321,13 @@ export const loadWorld = () => {
 
   const announce = $derived(hover?.keyboard ? `${countryName(hover.code)}${describe?.(hover.code) ? `, ${describe(hover.code)}` : ""}` : "");
 
+  const highlightParent = $derived(highlight ? parentRegion(highlight) : null);
+  const highlightSub = $derived(
+    highlight && highlight !== highlightParent ? highlight : null,
+  );
+
   function reveal(code) {
-    const c = countryCentroids[code];
+    const c = regionCentroids[code] ?? countryCentroids[parentRegion(code)];
     if (!c || zoom <= 1 || !size.w) return;
     const [mx, my] = project(c[0], c[1]);
     const sx = view.x + view.k * mx;
@@ -232,26 +374,37 @@ export const loadWorld = () => {
     }
   }
 
-  const max = $derived(Math.max(diverging ? 0.01 : 1, ...Object.values(values).map((v) => Math.abs(v))));
+  const max = $derived(Math.max(diverging ? 0.01 : 1, ...Object.values(mappedValues).map((v) => Math.abs(v))));
 
   const load = () => {
+    if (disabled) return;
     failed = false;
-    loadWorld()
-      .then((list) => {
-        shapes = list;
+    loadWorldData()
+      .then((data) => {
+        shapes = data.shapes;
+        lines = data.lines;
       })
       .catch(() => {
         failed = true;
       });
   };
-  load();
+
+  $effect(() => {
+    if (!disabled && !shapes.length && !failed) untrack(load);
+  });
 
   onMount(() => {
+    const onMapSettings = () => {
+      mapConfig = readMapConfig();
+    };
+    window.addEventListener("cap:map-settings", onMapSettings);
+    onMapSettings();
     const mo = new MutationObserver(() => {
       theme += 1;
     });
     mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme", "data-flag"] });
     return () => {
+      window.removeEventListener("cap:map-settings", onMapSettings);
       mo.disconnect();
       cancelAnimationFrame(liftFrame);
       cancelAnimationFrame(zoomFrame);
@@ -284,8 +437,9 @@ export const loadWorld = () => {
       return resolver.resolve(`color-mix(in oklab, ${tone} ${mix}%, var(--muted))`);
     };
     const out = {
-      fills: shapes.map((s) => parse(fillFor(values[s.code]))),
+      fills: shapes.map((s) => parse(fillFor(mappedValues[s.code]))),
       stroke: resolver.resolve("var(--card)"),
+      maritime: resolver.resolve("color-mix(in oklab, var(--foreground) 34%, transparent)"),
       lift: parse(resolver.resolve(diverging ? "var(--foreground)" : color)),
       amount: diverging ? 0.12 : 0.28,
       edge: resolver.resolve("color-mix(in oklab, var(--foreground) 45%, transparent)"),
@@ -304,7 +458,7 @@ export const loadWorld = () => {
   const lift = (now) => {
     const dt = Math.min(64, now - liftedAt);
     liftedAt = now;
-    const target = hover?.dot ? null : (hover?.code ?? highlight);
+    const target = hover?.dot ? null : (hover?.code ?? highlightParent);
     const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
     let busy = false;
     if (target && !lifts.has(target)) lifts.set(target, 0);
@@ -344,6 +498,18 @@ export const loadWorld = () => {
       ctx.fill(s.path);
       ctx.stroke(s.path);
     });
+    if (lines.length) {
+      ctx.save();
+      ctx.strokeStyle = palette.maritime;
+      ctx.lineWidth = 1.05 / scale;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      for (const line of lines) {
+        ctx.setLineDash(line.continuous ? [4 / scale, 3 / scale] : []);
+        ctx.stroke(line.path);
+      }
+      ctx.restore();
+    }
   };
 
   const drawTop = () => {
@@ -367,6 +533,18 @@ export const loadWorld = () => {
         }
         ctx.globalAlpha = 1;
       });
+    if (highlightSub && regionCentroids[highlightSub] && !hover) {
+      const [lat, lon] = regionCentroids[highlightSub];
+      const rx = ((lon + 180) / 360) * WIDE;
+      const ry = ((LAT_MAX - lat) / (LAT_MAX - LAT_MIN)) * HIGH;
+      ctx.save();
+      ctx.strokeStyle = palette.edge;
+      ctx.lineWidth = 1.35 / scale;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 7 / scale, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
     ctx.lineWidth = 1.25 / scale;
     ctx.strokeStyle = palette.stroke;
     for (const d of dots) {
@@ -514,6 +692,7 @@ export const loadWorld = () => {
 
 <svelte:window onpointerdown={(e) => hover?.touch && e.target !== canvas && (hover = null)} />
 
+{#if !disabled}
 {#if failed}
   <div class="flex flex-col items-center justify-center gap-3 {klass || 'aspect-[2.4]'}" role="status">
     <p class="text-sm text-muted-foreground">Couldn't load the map</p>
@@ -526,7 +705,7 @@ export const loadWorld = () => {
       class="absolute inset-0 block size-full rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring {drag && dragged ? 'cursor-grabbing' : hover && onpick ? 'cursor-pointer' : zoom > 1 ? 'cursor-grab' : 'cursor-crosshair'} {zoom > 1 ? 'touch-none' : ''}"
       bind:this={canvas}
       tabindex="0"
-      aria-label="World map of traffic by country. Use the arrow keys to move between countries{onpick ? ' and Enter to see their events' : ''}, plus and minus to zoom."
+      aria-label="World map of traffic by country and region. Use the arrow keys to move between countries and regions{onpick ? ' and Enter to see their events' : ''}, plus and minus to zoom."
       onblur={() => hover?.keyboard && (hover = null)}
       {onkeydown}
     ></canvas>
@@ -538,6 +717,9 @@ export const loadWorld = () => {
         </span>
         <span>{legend.max}</span>
       </div>
+    {/if}
+    {#if mapConfig.worldMapAttribution}
+      <p class="pointer-events-none absolute right-16 bottom-[3%] max-w-[50%] truncate text-[10px] text-muted-foreground/75">{mapConfig.worldMapAttribution}</p>
     {/if}
     <div class="absolute right-0 bottom-[3%] flex-col sm:flex-row flex overflow-hidden rounded-md border border-border bg-card/90 backdrop-blur-sm">
       {#each [{ label: "Zoom in", factor: 2, off: zoom >= MAX_ZOOM }, { label: "Zoom out", factor: 0.5, off: zoom <= 1 }] as b (b.label)}
@@ -558,6 +740,7 @@ export const loadWorld = () => {
     <span class="sr-only" role="status">{announce}</span>
   </div>
   {#if hover && tipPos}
+    {@const subs = !hover.dot && !rich ? subEntriesFor(hover.code) : []}
     <div
       {@attach (node) => {
         document.body.append(node);
@@ -565,25 +748,41 @@ export const loadWorld = () => {
       }}
       bind:offsetWidth={tipSize.w}
       bind:offsetHeight={tipSize.h}
-      class="pointer-events-none fixed z-50 top-0 left-0 rounded-lg bg-popover text-xs text-popover-foreground shadow-overlay {rich && !hover.dot ? 'w-60 p-2.5' : 'flex items-center gap-1.5 px-2.5 py-1.5 whitespace-nowrap'}"
+      class="pointer-events-none fixed z-50 top-0 left-0 rounded-lg bg-popover text-xs text-popover-foreground shadow-overlay {rich && !hover.dot ? 'w-60 p-2.5' : subs.length ? 'w-56 p-2.5' : 'flex items-center gap-1.5 px-2.5 py-1.5 whitespace-nowrap'}"
       style:translate="{Math.round(tipPos.left)}px {Math.round(tipPos.top)}px"
       aria-hidden="true"
     >
       {#if hover.dot}
-        {#if hover.code && flagUrl(hover.code)}<img src={flagUrl(hover.code)} alt="" class="h-3.5 w-[18px] rounded-[2px] object-contain" width="18" height="14" />{/if}
+        {#if hover.code}<RegionFlag code={hover.code} class="h-3.5 w-[18px]" />{/if}
         <span class="font-medium">{hover.dot.name}</span>
         <span class="text-muted-foreground tabular-nums">{compact(hover.dot.n)} events</span>
         {#if hover.touch && onpoint}<span class="text-muted-foreground">Tap again to open</span>{/if}
       {:else if rich}
         <CountryCard code={hover.code} {countries} hint={hover.touch && onpick ? "Tap again to see events" : ""} />
+      {:else if subs.length}
+        <div class="flex items-center gap-1.5">
+          <RegionFlag code={hover.code} class="h-3.5 w-[18px]" />
+          <span class="truncate font-medium">{countryName(hover.code)}</span>
+        </div>
+        <ul class="mt-1.5 flex flex-col gap-1 border-t border-border/60 pt-1.5">
+          {#each subs as sub (sub.code)}
+            <li class="flex items-center gap-1.5 text-[11px]">
+              <RegionFlag code={sub.code} class="h-3 w-4" />
+              <span class="truncate text-muted-foreground">{regionSubLabel[sub.code] ?? countryName(sub.code)}</span>
+              {#if sub.text}<span class="ms-auto shrink-0 font-medium tabular-nums">{sub.text}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+        {#if hover.touch && onpick}<p class="mt-1.5 text-muted-foreground">Tap again to open</p>{/if}
       {:else}
-        {#if flagUrl(hover.code)}<img src={flagUrl(hover.code)} alt="" class="h-3.5 w-[18px] rounded-[2px] object-contain" width="18" height="14" />{/if}
+        <RegionFlag code={hover.code} class="h-3.5 w-[18px]" />
         <span class="font-medium">{countryName(hover.code)}</span>
         {#if describe?.(hover.code)}<span class="text-muted-foreground tabular-nums">{describe(hover.code)}</span>{/if}
         {#if hover.touch && onpick}<span class="text-muted-foreground">Tap again to open</span>{/if}
       {/if}
     </div>
   {/if}
+{/if}
 {/if}
 
 <style>

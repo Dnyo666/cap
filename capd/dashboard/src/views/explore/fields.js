@@ -78,7 +78,7 @@ export const GROUPS = {
   account: { label: "Users", one: "User" },
   fp: { label: "Devices", one: "Device" },
   ip: { label: "IPs", one: "IP" },
-  country: { label: "Countries", one: "Country" },
+  country: { label: "Countries / Regions", one: "Country / Region" },
   asn: { label: "Networks", one: "Network" },
   browser: { label: "Browsers", one: "Browser" },
   os: { label: "Operating systems", one: "Operating system" },
@@ -101,7 +101,7 @@ export const COLUMNS = {
   changes: {
     label: "Changed",
     title:
-      "New device, country, network or operating system, or impossible travel",
+      "New device, country / region, network or operating system, or impossible travel",
   },
   scores: {
     label: "Scores",

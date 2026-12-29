@@ -1,5 +1,6 @@
 import { t } from "elysia";
 import { PROXY_MODES } from "./proxy-auth.js";
+import { IP_MAP_MODES, WORLD_MAP_MODES } from "./server-settings.js";
 
 const HEADER_NAME = "[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}";
 
@@ -67,6 +68,16 @@ export const settingsSchemas = {
           "Where to download that list from, as text with one domain per line. Empty uses the disposable-email-domains project on GitHub.",
       }),
     ),
+    worldMapMode: t.Optional(t.Union(WORLD_MAP_MODES.map((m) => t.Literal(m)))),
+    worldMapAttribution: t.Optional(t.String({ maxLength: 200 })),
+    ipMapMode: t.Optional(t.Union(IP_MAP_MODES.map((m) => t.Literal(m)))),
+    ipMapStyleUrl: t.Optional(
+      t.String({
+        pattern: "^(https://[^\\s@]+)?$",
+        maxLength: 2048,
+      }),
+    ),
+    ipMapTiandituTk: t.Optional(t.String({ maxLength: 128 })),
   }),
   proxyAuth: t.Object({
     mode: t.Optional(t.Union(PROXY_MODES.map((m) => t.Literal(m)))),

@@ -16,10 +16,11 @@ import { CopyButton, SlidingTabs } from "../../components/ui/index.js";
 import { api, qs } from "../../lib/api.js";
 import { ruleLabel } from "../../lib/catalog.svelte.js";
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import { app, go, pageHref } from "../../lib/state.svelte.js";
 import { confirm, toast } from "../../lib/ui.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import { signalName } from "../explore/fields.js";
 import { ruleDraft } from "../rules/draft.svelte.js";
 import { ACTION_LABELS } from "../rules/rules.js";
@@ -282,7 +283,11 @@ const whoTabs = $derived(
         { id: "users", text: "Users", count: data.totals.users },
         { id: "devices", text: "Devices", count: data.totals.devices },
         { id: "ips", text: "IPs", count: data.totals.ips },
-        { id: "countries", text: "Countries", count: data.countries.length },
+        {
+          id: "countries",
+          text: "Countries / Regions",
+          count: data.countries.length,
+        },
         { id: "networks", text: "Networks", count: data.networks.length },
       ].filter((t) => t.id === "users" || t.count)
     : [],
@@ -391,7 +396,7 @@ const deviceRings = $derived(ringsVary(data?.devices ?? []));
                     {#each rows as c (c.v)}
                       <EntityRow onclick={() => drill([`flag:${data.flag}`, `country:${c.v}`, rangeFilter])} primary={countryName(c.v) || c.v} secondary="{compact(c.users)} {c.users === 1 ? 'user' : 'users'}" meta="{compact(c.n)} events">
                         {#snippet lead()}
-                          <span class="grid w-4 shrink-0 place-items-center">{#if flagUrl(c.v)}<img src={flagUrl(c.v)} alt="" width="16" height="12" class="h-3 w-4 rounded-[2px] object-cover" />{/if}</span>
+                          <span class="grid w-4 shrink-0 place-items-center"><RegionFlag code={c.v} /></span>
                         {/snippet}
                       </EntityRow>
                     {/each}

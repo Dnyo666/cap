@@ -28,8 +28,9 @@ import {
   fetchRules,
   SENSITIVE_EVENT_NAMES,
 } from "../../lib/catalog.svelte.js";
-import { countryNames, flagUrl } from "../../lib/geo.js";
+import { countryNames } from "../../lib/geo.js";
 import { app } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import ConditionPicker from "../../polish/lists-hooks/ConditionPicker.svelte";
 import {
   DIGEST_LABELS,
@@ -77,8 +78,8 @@ const KEY_SCOPES = [
 
 const WHERE = [
   ["any", "Anywhere"],
-  ["only", "Only from these countries"],
-  ["except", "Anywhere except these countries"],
+  ["only", "Only from these countries / regions"],
+  ["except", "Anywhere except these countries / regions"],
 ];
 
 const noFilters = () => ({
@@ -664,7 +665,7 @@ async function add() {
     return;
   }
   if (!instance && adding.where !== "any" && !adding.filters.countries.length) {
-    adding.error = "Pick at least one country";
+    adding.error = "Pick at least one country / region";
     adding.field = "countries";
     document.getElementById("hook-countries")?.focus();
     return;
@@ -724,7 +725,7 @@ async function add() {
 {/snippet}
 
 {#snippet countryLead(o)}
-  <img src={flagUrl(o.value)} alt="" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" loading="lazy" />
+  <RegionFlag code={o.value} />
 {/snippet}
 
 {#snippet conditionSettings(t)}
@@ -917,8 +918,8 @@ async function add() {
               id="hook-countries"
               bind:value={adding.filters.countries}
               options={countryOptions}
-              placeholder="Pick countries"
-              noun={["country", "countries"]}
+              placeholder="Pick countries / regions"
+              noun={["country / region", "countries / regions"]}
               lead={countryLead}
             />
           {/if}

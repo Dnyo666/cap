@@ -79,7 +79,12 @@ import {
 } from "./proxy-auth.js";
 import { openSecret, sealSecret } from "./secret-box.js";
 import { hashSecret, isCurrentHash } from "./secret-hash.js";
-import { getServerSettings, saveServerSettings } from "./server-settings.js";
+import {
+  getServerSettings,
+  publicServerSettings,
+  saveServerSettings,
+  validCustomStyleUrl,
+} from "./server-settings.js";
 import {
   invalidateCorsCache,
   LOGIN_BACKGROUND_MAX_BYTES,
@@ -1311,13 +1316,36 @@ export const server = new Elysia({
       detail: { tags: ["Settings"] },
     },
   )
-  .get("/settings/server", () => getServerSettings(), {
+  .get("/settings/server", () => publicServerSettings(), {
     detail: { tags: ["Settings"] },
   })
   .put(
     "/settings/server",
     async ({ body, set }) => {
       const before = getServerSettings();
+      if (
+        body.ipMapStyleUrl !== undefined &&
+        validCustomStyleUrl(body.ipMapStyleUrl) === null
+      ) {
+        set.status = 422;
+        return {
+          success: false,
+          error: "Custom IP map style URL must use https://.",
+        };
+      }
+      const nextMode = body.ipMapMode ?? before.ipMapMode;
+      const nextStyle =
+        body.ipMapStyleUrl !== undefined
+          ? body.ipMapStyleUrl.trim()
+          : before.ipMapStyleUrl;
+      if (nextMode === "custom" && !nextStyle) {
+        set.status = 422;
+        return {
+          success: false,
+          error:
+            "Provide an https:// MapLibre style URL for custom IP map mode.",
+        };
+      }
       const settings = await saveServerSettings({
         ...body,
         ...(body.webBotAuthHosts && {
@@ -1345,7 +1373,7 @@ export const server = new Elysia({
         (moved || !before.disposableUpdates)
       )
         refreshDisposableList().catch(() => {});
-      return { success: true, settings };
+      return { success: true, settings: publicServerSettings(settings) };
     },
     { body: settingsSchemas.server, detail: { tags: ["Settings"] } },
   )

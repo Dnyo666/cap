@@ -10,9 +10,10 @@ import {
 } from "../../components/ui/index.js";
 import { accountLabels } from "../../lib/account-labels.svelte.js";
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import { pageHref } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import Avatar from "../accounts/Avatar.svelte";
 import { entityHover } from "../accounts/entity/hover.svelte.js";
 import { deviceName } from "../accounts/profile.js";
@@ -118,9 +119,7 @@ const pickFrom = (i, on) => {
 </script>
 
 {#snippet flag(code)}
-  {#if flagUrl(code)}
-    <img src={flagUrl(code)} alt="" class="h-3 w-4 shrink-0 rounded-[2px] object-cover" width="16" height="12" />
-  {/if}
+  <RegionFlag {code} />
 {/snippet}
 
 {#snippet label(r)}

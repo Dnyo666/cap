@@ -164,7 +164,7 @@ const more = async () => {
 <div class="flex flex-wrap items-center gap-2">
   <Select size="sm" bind:value={event} options={eventOptions} aria-label="Event type" class="max-sm:flex-1" />
   <Select size="sm" bind:value={outcome} options={outcomeOptions} aria-label="Outcome" class="max-sm:flex-1" />
-  <label class="flex h-8 cursor-pointer items-center gap-2 px-1 text-[13px] max-sm:basis-full" title="New device, country, network or operating system, or impossible travel">
+  <label class="flex h-8 cursor-pointer items-center gap-2 px-1 text-[13px] max-sm:basis-full" title="New device, country / region, network or operating system, or impossible travel">
     <Checkbox bind:checked={changes} label="Only changes" />
     Only changes
   </label>

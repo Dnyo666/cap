@@ -18,7 +18,7 @@ export const HOLD_CHOICES = [
   ["device", "Devices", "Blocked devices"],
   ["ip", "IPs", "Challenged IPs"],
   ["asn", "Networks", "Datacenter networks"],
-  ["country", "Countries", "Countries we don't ship to"],
+  ["country", "Countries / Regions", "Countries or regions we don't ship to"],
   ["ua", "User agents", "Known scrapers"],
   ["email_domain", "Email domains", "Partner companies"],
   ["origin", "Websites", "Staging sites"],

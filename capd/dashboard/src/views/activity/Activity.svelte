@@ -22,7 +22,7 @@ import {
   signalInfo,
 } from "../../lib/catalog.svelte.js";
 import { latency } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import {
   app,
@@ -33,6 +33,7 @@ import {
 } from "../../lib/state.svelte.js";
 import { noteVisit } from "../../lib/visits.js";
 import { setup } from "../../polish/first-run/setup.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import BotNews from "../../polish/overview/BotNews.svelte";
 import ChangeMarks from "../../polish/overview/ChangeMarks.svelte";
 import LastHour from "../../polish/overview/LastHour.svelte";
@@ -518,8 +519,8 @@ const tabsFor = (t) => ({
   locations: [
     {
       id: "countries",
-      label: "Countries",
-      column: "Country",
+      label: "Countries / Regions",
+      column: "Country / Region",
       field: "country",
       rows: t?.country,
       name: named(countryName),
@@ -527,7 +528,7 @@ const tabsFor = (t) => ({
       risk: true,
       empty: geo
         ? "No location data in this period"
-        : "Countries need visitor location, which is off",
+        : "Countries / Regions need visitor location, which is off",
     },
     {
       id: "networks",
@@ -696,18 +697,8 @@ const mapOf = (ins) => {
 </script>
 
 {#snippet flagIcon(r)}
-  {@const src = flagUrl(r.value)}
   <span class="flex w-[18px] shrink-0 items-center justify-center" aria-hidden="true">
-    {#if src}
-      <img
-        {src}
-        alt=""
-        class="h-3.5 w-[18px] rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-        width="18"
-        height="14"
-        onerror={(e) => (e.currentTarget.style.visibility = "hidden")}
-      />
-    {/if}
+    <RegionFlag code={r.value} class="h-3.5 w-[18px]" />
   </span>
 {/snippet}
 
@@ -734,7 +725,7 @@ const mapOf = (ins) => {
 
 {#snippet geoOff()}
   <div class="m-auto flex max-w-64 flex-col items-center gap-3 text-center">
-    <p class="text-sm text-balance text-muted-foreground">Turn on visitor location to see countries and networks.</p>
+    <p class="text-sm text-balance text-muted-foreground">Turn on visitor location to see countries / regions and networks.</p>
     <Button size="sm" onclick={() => navigate({ view: "settings", section: "ipdata" })}>Set up visitor location</Button>
   </div>
 {/snippet}

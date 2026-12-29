@@ -56,7 +56,7 @@ import {
 } from "../../lib/catalog.svelte.js";
 import { firstRows, rowsInView } from "../../lib/first-rows.svelte.js";
 import { compact, fullFmt, latency } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import {
   addEntry,
@@ -71,6 +71,7 @@ import { isEventId, scrollToTop } from "../../lib/utils.js";
 import { readyEvent, readyOnRest } from "../../polish/event-detail/known.js";
 import TopView, { TOP_DIMS } from "../../polish/events/TopView.svelte";
 import { setup } from "../../polish/first-run/setup.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import { unfoldRow } from "../../polish/settings-c/motion.js";
 import { entityHover } from "../accounts/entity/hover.svelte.js";
 import { lazy } from "../accounts/lazy.js";
@@ -527,7 +528,7 @@ const unfold = async (id, want, quiet = false) => {
   await tick();
   hush = false;
 };
-const MAP_DIMS = [["country", "Countries"]];
+const MAP_DIMS = [["country", "Countries / Regions"]];
 const VIEWS = { list: "Time", top: "Top", map: "Map", hours: "Hours" };
 let view = $state(
   (() => {
@@ -1900,7 +1901,7 @@ const outcomeIntent = (id) => (node) => {
   {@const score = e.score == null ? null : Math.round(e.score * 100)}
   {@const note = g.timedOut ? "" : withoutVerb(decisionNote(g.events.find((x) => x.outcome !== "pass" && x.outcome === g.decision) ?? e), d)}
   {@const who = g.client}
-  {@const flag = flagUrl(who.country)}
+  {@const hasCode = !!(who.country && /^[A-Za-z0-9]{2}$/.test(who.country))}
   {@const bot = e.type === "redeem" ? botId(e.flags) : null}
   {@const about = e.rule ? ["rule", e.rule] : [e.agent && "agent", e.agent]}
   {@const agent = !e.rule && !bot && e.agent}
@@ -1986,8 +1987,8 @@ const outcomeIntent = (id) => (node) => {
         </span>
         {#if who.ip && who.type !== "siteverify"}
           <span class="ms-auto flex min-w-0 shrink-0 items-center gap-1.5 ps-2 text-xs text-muted-foreground lg:hidden">
-            {#if flag}
-              <img src={flag} alt={countryName(who.country)} class="h-2.5 w-3.5 shrink-0 rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" width="14" height="10" />
+            {#if hasCode}
+              <RegionFlag code={who.country} alt={countryName(who.country)} class="h-2.5 w-3.5" />
             {/if}
             <span class="max-w-32 truncate font-mono max-[374px]:hidden">{who.ip}</span>
           </span>
@@ -2002,19 +2003,17 @@ const outcomeIntent = (id) => (node) => {
             <Value plain={people} {@attach entityHover(people && "ip", who.ip, { siteKey: who.site_key, known: { country: who.country, city: who.city, asn: who.asn, org: who.asn_org } })} field="ip" value={who.ip} text={who.ip} onfilter={filterOn} onmore={openMenu} class="self-start font-mono text-xs {who.ip.length > 20 ? 'w-[20ch] shrink-0 leading-[15.5px] text-balance break-all whitespace-normal!' : ''}" />
           {/snippet}
           <span class="flex min-w-0 items-center gap-1.5">
-            {#if flag}
-              <img
-                src={flag}
+            {#if hasCode}
+              <RegionFlag
+                code={who.country}
                 alt={countryName(who.country)}
                 title={countryName(who.country)}
-                class="h-2.5 w-3.5 shrink-0 rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 {placed ? 'min-[1360px]:hidden' : ''} dark:outline-white/10"
-                width="14"
-                height="10"
+                class="h-2.5 w-3.5 {placed ? 'min-[1360px]:hidden' : ''}"
               />
             {/if}
             {@render ipButton()}
           </span>
-          {#if who.browser}<span class="ev-sub truncate text-xs text-muted-foreground {flag ? (placed ? 'max-[1359px]:ps-5' : 'ps-5') : ''}">{who.browser}{who.os ? ` on ${who.os}` : ""}</span>{/if}
+          {#if who.browser}<span class="ev-sub truncate text-xs text-muted-foreground {hasCode ? (placed ? 'max-[1359px]:ps-5' : 'ps-5') : ''}">{who.browser}{who.os ? ` on ${who.os}` : ""}</span>{/if}
         </span>
       {:else}
         <span class="text-muted-foreground">{who.type === "siteverify" ? "Your server" : "No IP"}</span>
@@ -2027,8 +2026,8 @@ const outcomeIntent = (id) => (node) => {
         <span class="flex items-center gap-2.5">
           {#if who.asn}
             <span class="flex shrink-0" {@attach entityHover(people && "network", who.asn, { siteKey: who.site_key, known: { org: who.asn_org, country: who.country } })}><NetworkLogo asn={who.asn} size={22} /></span>
-          {:else if flag}
-            <span class="flex w-[22px] shrink-0 justify-center"><img src={flag} alt="" class="h-3 w-4 rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" width="16" height="12" /></span>
+          {:else if hasCode}
+            <span class="flex w-[22px] shrink-0 justify-center"><RegionFlag code={who.country} /></span>
           {/if}
           <span class="ev-place flex min-w-0 flex-col">
             {#if network}
@@ -2083,7 +2082,7 @@ const outcomeIntent = (id) => (node) => {
       <TopView data={d} dims={MAP_DIMS} limit={10} onpick={pickTop} />
     </div>
   {:else}
-    <p class="grid h-38 place-items-center px-4 text-center text-sm text-muted-foreground">{shownView === "map" ? "None of these events has a country." : `Nothing in ${board.rangeText} matches.`}</p>
+    <p class="grid h-38 place-items-center px-4 text-center text-sm text-muted-foreground">{shownView === "map" ? "None of these events has a country or region." : `Nothing in ${board.rangeText} matches.`}</p>
   {/if}
 {/snippet}
 

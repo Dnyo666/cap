@@ -245,7 +245,10 @@ describe("webhook services", () => {
       events: [event.event, event.event, { ...event.event, country: "US" }],
     });
     expect(digest.title).toBe("3 events in the last 5 minutes");
-    expect(digest.fields).toContainEqual(["Countries", "PT (2), US (1)"]);
+    expect(digest.fields).toContainEqual([
+      "Countries / Regions",
+      "PT (2), US (1)",
+    ]);
     const security = formatMessage({
       type: "cap.security",
       current: "4.0.0",

@@ -217,7 +217,7 @@ async function revoke(share) {
 <Dialog
   bind:open={showCreated}
   title="Share link created"
-  description="Anyone with it can see this key's totals and countries."
+  description="Anyone with it can see this key's totals and countries / regions."
 >
   <CopyText fit value={created ?? ""} label="Copy link" />
   {#snippet footer()}

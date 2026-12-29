@@ -16,14 +16,14 @@ export const TOP_DIMS = [
 
 <script>
 import { compact } from "../../lib/format.js";
-import { flagUrl } from "../../lib/geo.js";
+import RegionFlag from "../geo/RegionFlag.svelte";
 import { FILTER_LABELS, filterValueLabel } from "../../views/events/labels.js";
 import NetworkLogo from "../../views/events/NetworkLogo.svelte";
 
 let { data, dims = TOP_DIMS, limit = 8, onpick } = $props();
 
-const flagOf = (field, r) =>
-  flagUrl(field === "city" ? r.label : field === "country" ? r.value : "");
+const codeOf = (field, r) =>
+  field === "city" ? r.label : field === "country" ? r.value : "";
 const pick = (field, r, hide) =>
   onpick(
     hide
@@ -70,8 +70,8 @@ const sections = $derived(
               onclick={(e) => pick(s.field, r, e.shiftKey || e.altKey)}
             >
               <span class="absolute inset-y-0 start-0 rounded-md bg-foreground/[0.06]" style:width="{Math.max(1.5, (r.n / top) * 100)}%" aria-hidden="true"></span>
-              {#if flagOf(s.field, r)}
-                <img src={flagOf(s.field, r)} alt="" class="relative h-3.5 w-[18px] shrink-0 rounded-[2px] object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10" width="18" height="14" />
+              {#if codeOf(s.field, r)}
+                <RegionFlag code={codeOf(s.field, r)} class="relative h-3.5 w-[18px]" />
               {/if}
               {#if s.field === "asn_org" && r.label}
                 <NetworkLogo asn={r.label} />

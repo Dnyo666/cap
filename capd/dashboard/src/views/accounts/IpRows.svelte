@@ -1,7 +1,8 @@
 <script>
 import { ago, compact } from "../../lib/format.js";
-import { countryName, flagUrl } from "../../lib/geo.js";
+import { countryName } from "../../lib/geo.js";
 import { app, pageHref } from "../../lib/state.svelte.js";
+import RegionFlag from "../../polish/geo/RegionFlag.svelte";
 import NetworkLogo from "../events/NetworkLogo.svelte";
 import EntityList from "./entity/EntityList.svelte";
 import EntityRow from "./entity/EntityRow.svelte";
@@ -21,7 +22,7 @@ const countryOf = (ip) => countryName(ip.country) || ip.country;
   {#each shown as ip (ip.ip)}
     {@const lists = ip.lists?.map((l) => l.name).join(", ")}
     <EntityRow href={pageHref(`/keys/${app.key.siteKey}/ips/${encodeURIComponent(ip.ip)}`)} primary={ip.ip} title="Open {ip.ip}" meta={`${ip.failed ? `${compact(ip.failed)} of ${compact(ip.n)} failed` : plural(ip.n, "event")}`}>
-      {#snippet lead()}<span class="grid w-4 shrink-0 place-items-center">{#if flagUrl(ip.country)}<img src={flagUrl(ip.country)} alt={countryOf(ip)} title={countryOf(ip)} width="16" height="12" class="h-3 w-4 rounded-[2px] object-cover" />{/if}</span>{/snippet}
+      {#snippet lead()}<span class="grid w-4 shrink-0 place-items-center"><RegionFlag code={ip.country} alt={countryOf(ip)} title={countryOf(ip)} /></span>{/snippet}
       {#snippet sub()}
         <span class="flex min-w-0 items-center gap-1.5">
           {#if ip.asn}<NetworkLogo asn={ip.asn} />{/if}

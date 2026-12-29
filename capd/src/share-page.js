@@ -1,4 +1,5 @@
 import { servePage } from "#static";
+import { publicMapSettings } from "./server-settings.js";
 
 const RANGES = {
   today: "today",
@@ -59,7 +60,12 @@ const REPLACED =
   /[ \t]*(?:<title>[^<]*<\/title>|<meta (?:name="(?:robots|description)"|property="og:)[^>]*>)\n?/g;
 
 export const sharePage = async (set, { base, title, meta, indexed, data }) => {
-  const html = await servePage("share.html", set, undefined, base);
+  const html = await servePage(
+    "share.html",
+    set,
+    { map: publicMapSettings() },
+    base,
+  );
   if (!html.includes("</head>")) return html;
   const tags = Object.entries(meta)
     .filter(([, content]) => content)

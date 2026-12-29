@@ -1,12 +1,5 @@
-import { countryNames } from "../../lib/geo.js";
+import { findRegionCode } from "../../lib/geo.js";
 import { locale } from "../../lib/locale.js";
-
-const byName = new Map(
-  Object.entries(countryNames).map(([code, name]) => [
-    name.toLowerCase(),
-    code,
-  ]),
-);
 
 const compact = new Intl.NumberFormat(locale, { notation: "compact" });
 
@@ -16,10 +9,7 @@ const v6 = /^[\da-f:]*:[\da-f:.]*$/i;
 export const parseTarget = (raw) => {
   const text = raw.trim();
   if (!text) return null;
-  const upper = text.toUpperCase();
-  const code =
-    byName.get(text.toLowerCase()) ??
-    (/^[A-Z]{2}$/.test(upper) && countryNames[upper] ? upper : null);
+  const code = findRegionCode(text);
   if (code) return { type: "country", value: code, text };
   if (v4.test(text) || (v6.test(text) && !text.includes("/")))
     return { type: "ip", value: text, text };

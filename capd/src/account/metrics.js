@@ -6,7 +6,7 @@ export const METRIC_FIELDS = {
   fp: "Device",
   ip: "IP",
   asn: "Network",
-  country: "Country",
+  country: "Country / Region",
   email_domain: "Email domain",
 };
 
@@ -44,7 +44,7 @@ export const PRESETS = [
   },
   {
     id: "countries_per_user_7d",
-    name: "Countries per user in 7 days",
+    name: "Countries / Regions per user in 7 days",
     count: "distinct",
     of: "country",
     per: "account",

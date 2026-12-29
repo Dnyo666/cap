@@ -365,7 +365,7 @@ const revoke = async (what, item, name) => {
                   {#snippet aside()}<Button size="sm" variant="danger-ghost" class="-me-2.5" onclick={async () => (await forgetAll(siteKey, id, title)) && load()}>Revoke all</Button>{/snippet}
                   <EntityList size={1}>
                     {#each trust.networks as n (n.id)}
-                      {@const name = `AS${n.asn}, ${countryName(n.country) || "unknown country"}`}
+                      {@const name = `AS${n.asn}, ${countryName(n.country) || "unknown country / region"}`}
                       <EntityRow primary={name} secondary="Network" meta={n.at ? ago(n.at) : null}>
                         {#snippet end()}<Button size="sm" variant="ghost" onclick={() => revoke("network", n, name)} aria-label="Revoke {name}">Revoke</Button>{/snippet}
                       </EntityRow>

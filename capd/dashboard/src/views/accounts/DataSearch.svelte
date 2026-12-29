@@ -32,7 +32,7 @@ const TYPES = [
   ],
   [
     ["networks", "Networks", "network"],
-    ["countries", "Countries", "flag"],
+    ["countries", "Countries / Regions", "flag"],
     ["browsers", "Browsers", "window"],
     ["systems", "Operating systems", "laptop"],
   ],
