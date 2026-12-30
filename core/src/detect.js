@@ -4,6 +4,11 @@ const MOBILE_UA =
   /Android|iPhone|iPad|iPod|IEMobile|BlackBerry|Mobile Safari|; Mobile|Silk|Kindle|Tizen|Opera Mini/i;
 
 const MAX_FONT_WIDTHS = 64;
+const IDENTITY_PROPERTIES = new Set(
+  "navigator.appCodeName navigator.appName navigator.appVersion navigator.buildID navigator.deviceMemory navigator.hardwareConcurrency navigator.language navigator.languages navigator.maxTouchPoints navigator.mimeTypes navigator.oscpu navigator.pdfViewerEnabled navigator.permissions navigator.platform navigator.plugins navigator.product navigator.productSub navigator.userAgent navigator.userAgentData navigator.vendor navigator.vendorSub navigator.webdriver screen.availHeight screen.availLeft screen.availTop screen.availWidth screen.colorDepth screen.height screen.orientation screen.pixelDepth screen.width".split(
+    " ",
+  ),
+);
 const MAX_TAMPER_KEYS = 8;
 const MAX_TAMPER_KEY_LENGTH = 32;
 const MAX_DETAIL_FIELDS = 6;
@@ -22,6 +27,8 @@ const SOFTWARE_GL_HASHES = new Set([-957424081]);
 const SOFT_GL =
   /SwiftShader|llvmpipe|softpipe|Mesa OffScreen|Microsoft Basic Render/i;
 const OFFSET_SLACK = 3;
+const MAX_CHROME_LEFT = 500;
+const MAX_CHROME_TOP = 300;
 const BLINK_INIT_MEMBERS = new Set([
   "adAuctionHeaders",
   "attributionReporting",
@@ -185,6 +192,8 @@ export function detectAutomation(S, opts = {}) {
     S.mainNav?.brave === true &&
     S.maxTouchPoints > 1 &&
     /^(iPhone|iPad|iPod|MacIntel)/.test(S.mainNav?.platform ?? "");
+  const androidBrave =
+    chromium && S.mainNav?.brave === true && mobile && /\bAndroid\b/.test(ua);
 
   const geo = geometryStats(S.fontWidths);
   const dpr = isNum(S.screen?.dpr) ? S.screen.dpr : null;
@@ -246,9 +255,30 @@ export function detectAutomation(S, opts = {}) {
     isNum(S.maxTouchPoints) &&
     S.maxTouchPoints > 0 &&
     isNum(sc.width) &&
-    sc.width < 600;
+    isNum(sc.height) &&
+    Math.min(sc.width, sc.height) < 600;
+  const samsungScreen =
+    /\bWindows NT\b.*\bSamsungBrowser\//.test(ua) &&
+    S.uaData?.brands?.some?.((b) => /^Samsung Browser\//.test(b)) === true &&
+    S.sm === 0 &&
+    sc.width === 1440 &&
+    sc.height === 900;
+  const scaledLinux =
+    /\bX11; Linux\b/.test(ua) &&
+    dpr !== null &&
+    dpr < Math.round(dpr) &&
+    isNum(ow[0]) &&
+    ow[0] === iw[0] &&
+    ow[0] * dpr <= sc.width * Math.round(dpr) + OUTER_HEIGHT_SLACK &&
+    ow[1] * dpr <= sc.height * Math.round(dpr) + OUTER_HEIGHT_SLACK;
   const exceeds =
-    !mobile && !desktopModePhone && !appWindow && outerTaller && singleMonitor;
+    !mobile &&
+    !desktopModePhone &&
+    !samsungScreen &&
+    !scaledLinux &&
+    !appWindow &&
+    outerTaller &&
+    singleMonitor;
   add(
     "window_exceeds_screen",
     !exceeds,
@@ -380,7 +410,7 @@ export function detectAutomation(S, opts = {}) {
       );
     })();
     const vivoCores =
-      /\bAndroid [\d.]+; V\d{4}[A-Z]{0,2}\b/.test(ua) &&
+      /\bAndroid [\d.]+; (V\d{4}[A-Z]{0,2}|vivo \w+)\b/.test(ua) &&
       Number.isInteger(mn.hc) &&
       Number.isInteger(wn.hc) &&
       mn.hc <= 2 &&
@@ -725,7 +755,12 @@ export function detectAutomation(S, opts = {}) {
     forged.length ? `found: ${forged.join(", ")}` : "ok",
   );
   const patchedDesc = sd
-    .filter((k) => !forged.includes(k) && !(iosBrave && k === "navigatorBrave"))
+    .filter(
+      (k) =>
+        !forged.includes(k) &&
+        (!k.includes(".") || IDENTITY_PROPERTIES.has(k)) &&
+        !(iosBrave && k === "navigator.hardwareConcurrency"),
+    )
     .slice(0, MAX_TAMPER_KEYS);
   add(
     "stealth_descriptors",
@@ -940,11 +975,23 @@ export function detectAutomation(S, opts = {}) {
 
   const mz =
     Array.isArray(S.mz) && S.mz.length === 4 && S.mz.every(isNum) ? S.mz : null;
+  const outsideWindow = (content, edge, size, maxChrome) => {
+    if (content >= edge - OFFSET_SLACK) return false;
+    const unwrapped = edge - size;
+    const chrome = content - unwrapped;
+    const wrapped =
+      size > 0 &&
+      unwrapped < 0 &&
+      chrome >= -OFFSET_SLACK &&
+      chrome <= maxChrome;
+    return !wrapped;
+  };
   const mzLie =
     gecko &&
     !!mz &&
     (mz[0] !== 0 || mz[1] !== 0) &&
-    (mz[0] < mz[2] - OFFSET_SLACK || mz[1] < mz[3] - OFFSET_SLACK);
+    (outsideWindow(mz[0], mz[2], S.screen?.width, MAX_CHROME_LEFT) ||
+      outsideWindow(mz[1], mz[3], S.screen?.height, MAX_CHROME_TOP));
   add(
     "gecko_window_geometry",
     !mzLie,
@@ -1094,7 +1141,10 @@ export function detectAutomation(S, opts = {}) {
   );
   const plugBad = Array.isArray(sgv("pluginIntegrity"))
     ? sgv("pluginIntegrity").filter(
-        (x) => typeof x === "string" && !(iosBrave && x === "wrap"),
+        (x) =>
+          typeof x === "string" &&
+          !(iosBrave && x === "wrap") &&
+          !(androidBrave && x !== "clone"),
       )
     : null;
   add(
@@ -1125,7 +1175,9 @@ export function detectAutomation(S, opts = {}) {
   );
   const blinkReads = members.some((k) => BLINK_INIT_MEMBERS.has(k));
   const chromeUa = /Chrom(e|ium)\//.test(ua);
-  const initEngineLie = !!reads && blinkReads && !!ua && !chromeUa;
+  const namesEngine =
+    /AppleWebKit|Gecko|Firefox|Safari|Trident|MSIE|Presto/i.test(ua);
+  const initEngineLie = !!reads && blinkReads && namesEngine && !chromeUa;
   add(
     "request_init_engine",
     !initEngineLie,

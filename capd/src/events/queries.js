@@ -1,6 +1,12 @@
 import { RE2JS } from "re2js";
 import { scopeOf } from "../account/scope.js";
-import { botMarks, botMask, tellingMask } from "../policy/bots.js";
+import {
+  botMarks,
+  botMask,
+  isSoftBot,
+  MIN_SOFT_SOLVES,
+  tellingMask,
+} from "../policy/bots.js";
 import { marksOf } from "./marks.js";
 import {
   COLUMN_NAMES,
@@ -1274,7 +1280,7 @@ export function createQueries(store) {
           .bucket(ps.add(86_400_000, "Int64"))
           .replace("ts", "since");
         return `${once}SELECT * FROM (
-          SELECT * FROM (SELECT 'totals' AS part, mask, 0 AS num, '' AS a, '' AS b, sum(tries) AS n, sum(wins) AS passed, 0 AS blocked,
+          SELECT * FROM (SELECT 'totals' AS part, mask, 0 AS num, '' AS a, '' AS b, sum(tries) AS n, sum(wins) AS passed, sum(stops) AS blocked,
             count(DISTINCT CASE WHEN ip != '' THEN ip END) AS ips,
             count(DISTINCT CASE WHEN country != '' THEN country END) AS countries,
             count(DISTINCT CASE WHEN asn != 0 THEN asn END) AS networks,
@@ -1313,7 +1319,12 @@ export function createQueries(store) {
           networkCount: Number(r.networks),
           first: Number(r.first),
           last: Number(r.last),
-        })).slice(0, limit),
+          blocked: Number(r.blocked),
+        }))
+          .filter(
+            (b) => b.blocked || b.n >= MIN_SOFT_SOLVES || !isSoftBot(b.id),
+          )
+          .slice(0, limit),
         networks: telling(part("networks"), (r) => ({
           asn: Number(r.num),
           org: r.a,

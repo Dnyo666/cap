@@ -25,4 +25,6 @@ The first two settings are under **Instance settings > Data and storage**. In ma
 
 capd also asks `updates.trycap.dev` for new versions once a day and sends anonymous usage counts and scrubbed crash reports with it. No visitor data is included, and you can [turn it off](./capd/options.md#update-checks).
 
+When you open an event in the dashboard, the visitor's area map renders **locally and offline** from capd's built-in vector basemap with zero third-party tile requests. You can also [turn the map off or configure Tianditu / a self-hosted map server](./capd/options.md#event-map).
+
 <Compliance />

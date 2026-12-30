@@ -270,6 +270,7 @@ export interface ProbeVector {
   nl?: 0 | 1 | null;
   mc?: [number | null, number] | null;
   kbd?: [string, string] | null;
+  tm?: [number, number, number][];
   cdp?: { trap: boolean; shadow: boolean } | null;
   host?: Record<string, unknown> | null;
   bhn?: number[] | null;
@@ -316,12 +317,20 @@ export interface InstrumentationPayload {
   d: string;
 }
 
+export interface CheckRun {
+  check: string;
+  ms?: number;
+  issue?: "timeout" | "error" | "unavailable";
+}
+
 export interface InstrumentationVerdict {
   valid: boolean;
   reason?: string;
   riskFlags?: string[];
+  flagDetails?: Record<string, string>;
   blockedBy?: string[];
   checks?: DetectionCheck[];
+  runs?: CheckRun[];
   agent?: {
     all: string[];
     host: boolean;
@@ -426,6 +435,7 @@ export interface ValidateChallengeSuccess {
   scope: string | null;
   iat?: number;
   riskFlags: string[];
+  flagDetails?: Record<string, string>;
   behavior?: BehaviorResult;
   agent?: AgentResult;
   traits?: string;
@@ -439,6 +449,7 @@ export interface ValidateChallengeFailure {
   instr_error?: boolean;
   blockedBy?: string[];
   riskFlags?: string[];
+  flagDetails?: Record<string, string>;
   traits?: string;
   touch?: boolean;
   zone?: string;

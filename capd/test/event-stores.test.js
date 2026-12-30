@@ -117,6 +117,7 @@ const seed = () => {
         agent_confidence: "",
         agent_verified: 0,
         flags,
+        flag_details: flags.map((f) => `${f}: seen`),
         rule: flags.includes("rule:block_tor") ? "block_tor" : "",
         token_id: token,
         city,
@@ -672,6 +673,12 @@ describe.each(["duckdb", "clickhouse", "d1"])("bots on %s", (name) => {
         solve(["headless_token"], { asn: 24940, asn_org: "Hetzner" }),
         solve(["cdp_console_trap", "software_renderer"], {}),
         solve([], { outcome: "pass" }),
+        solve(["stealth_descriptors"], { ip: "1.1.1.3", outcome: "pass" }),
+        solve(["stealth_descriptors"], { ip: "1.1.1.3", outcome: "pass" }),
+        solve(["geometry_quantized", "native_tamper"], { ip: "1.1.1.5" }),
+        ...Array.from({ length: 10 }, () =>
+          solve(["geometry_quantized"], { ip: "1.1.1.4", outcome: "pass" }),
+        ),
       ]);
       const q = createQueries(stores[name]);
       const ctx = { siteKey, from: NOW - 7 * DAY, to: NOW };
@@ -679,8 +686,10 @@ describe.each(["duckdb", "clickhouse", "d1"])("bots on %s", (name) => {
       expect(
         r.totals.map(({ id, n, passed, ips }) => [id, n, passed, ips]),
       ).toEqual([
+        ["40000", 10, 10, 1],
         ["5", 2, 1, 2],
         ["4", 1, 0, 0],
+        ["44000", 1, 0, 1],
       ]);
       expect(r.guises.filter((g) => g.id === "5")).toHaveLength(2);
       const daily = r.days.filter((d) => d.id === "5");

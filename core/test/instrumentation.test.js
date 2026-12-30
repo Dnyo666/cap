@@ -1,9 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { inflateRawSync } from "node:zlib";
 import {
   generateInstrumentation,
   verifyInstrumentationResult,
 } from "../src/instrumentation.js";
+import { layoutSlots } from "../src/seal.js";
 import { boundPayload } from "./helpers.js";
 
 test("two scripts put the same checks in a different order", async () => {
@@ -288,5 +290,111 @@ describe("verifyInstrumentationResult", () => {
       return;
     }
     throw new Error("window marker check was never sampled");
+  });
+});
+
+describe("check runs", () => {
+  const runsOf = async (p) => {
+    const { instrumentation, ...meta } = await generateInstrumentation({});
+    const { probe } = layoutSlots(meta.binding.ly);
+    const tm = p.tm?.map?.((run) =>
+      Array.isArray(run) ? [probe[run[0]] ?? run[0], ...run.slice(1)] : run,
+    );
+    const r = verifyInstrumentationResult(
+      meta,
+      boundPayload(meta, { p: { ...p, tm: tm ?? p.tm } }),
+    );
+    expect(r.valid).toBe(true);
+    return r.runs;
+  };
+  const present = {
+    gpu: {},
+    voices: [1, 0],
+    lc: [null, null],
+    nl: 0,
+    mc: [1, 1],
+    kbd: ["q", "z"],
+    hev: {},
+    workerNav: {},
+  };
+
+  test("says whether a check timed out, failed or isn't available", async () => {
+    const runs = await runsOf({
+      ...present,
+      voices: null,
+      gpu: null,
+      kbd: null,
+      mc: [null, 1],
+      tm: [
+        ["cv", 0, 48],
+        ["voices", 1, 901],
+        ["gpu", 2, 3],
+        ["kbd", 0, 30],
+      ],
+    });
+    expect(runs).toEqual([
+      { check: "voices", ms: 901, issue: "timeout" },
+      { check: "cv", ms: 48 },
+      { check: "gpu", ms: 3, issue: "error" },
+      { check: "mc", issue: "unavailable" },
+      { check: "kbd", issue: "unavailable" },
+    ]);
+  });
+
+  test("ignores malformed entries without failing the check", async () => {
+    for (const tm of [
+      null,
+      "x",
+      { a: 1 },
+      [1, null, [], [999, 0, 5], ["cv", 9, 5], ["cv", 0, -1], ["cv", 0, "5"]],
+    ]) {
+      expect(await runsOf({ ...present, tm })).toEqual([]);
+    }
+  });
+});
+
+describe("chromedriver trap", () => {
+  const source = readFileSync(
+    new URL("../src/instrumentation.js", import.meta.url),
+    "utf8",
+  );
+  const trap = source.match(/^try\{\["Array","Promise".*$/m)[0];
+  const plant = new Function(
+    "$W",
+    `var $ap=Reflect.apply,$gopd=Object.getOwnPropertyDescriptor,$au=0,$offs=[];${trap};return {caught:function(){return $au===2},stop:function(){$offs.forEach(function(off){off()})}}`,
+  );
+  const name = "cdc_adoQpoasnfa76pfcZLmcfl_Array";
+
+  test("two widgets on one page don't flag each other", () => {
+    const win = {};
+    const first = plant(win);
+    const second = plant(win);
+    expect([first.caught(), second.caught()]).toEqual([false, false]);
+    first.stop();
+    second.stop();
+    expect(Object.getOwnPropertyNames(win)).toEqual([]);
+  });
+
+  test("every running widget catches a read", () => {
+    const win = {};
+    const first = plant(win);
+    const second = plant(win);
+    void win[name];
+    expect([first.caught(), second.caught()]).toEqual([true, true]);
+  });
+
+  test("a widget keeps its trap when an earlier one stops", () => {
+    const win = {};
+    const first = plant(win);
+    const second = plant(win);
+    first.stop();
+    void win[name];
+    expect(second.caught()).toBe(true);
+  });
+
+  test("globals chromedriver already left are caught", () => {
+    expect(plant({ [name]: Array }).caught()).toBe(true);
+    const locked = Object.defineProperty({}, name, { get: () => Array });
+    expect(plant(locked).caught()).toBe(true);
   });
 });

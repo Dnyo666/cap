@@ -182,6 +182,10 @@ location / {
 Once a header is set, don't expose port 3000 directly, or anyone can send any IP they like in that header.
 :::
 
+## Map on events {#event-map}
+
+An event with a known location shows a small map rendered **offline** from capd's local vector basemap by default, with zero external tile requests. Under **Instance settings > Visitor location**, you can also turn it off (`off`), switch to same-origin proxied Tianditu WMTS (`tianditu` with your own `tk`), or configure your own `https://` MapLibre style (`custom`). See [Maps and offline IP map](#maps) below for all options and `DATA_DIR/world-map.json` overrides.
+
 ## Proxy sign-in {#proxy-sign-in}
 
 capd can sign in whoever Authentik, Authelia, oauth2-proxy or another sign-in proxy lets through. Under **Instance settings > Proxy sign-in**, click **Generate secret** and copy it, since capd shows it only once. Have your proxy send it as `X-Cap-Proxy-Secret`, or another **Header name** you set there, then set **Proxy sign-in** to **Proxy or admin key** or **Proxy only** and save.
@@ -225,7 +229,7 @@ After 10 wrong admin keys from one IP in 10 minutes, that IP can try once a seco
 
 The widget loads its script and WebAssembly from jsDelivr unless you turn on **Instance settings > Widget files > Serve widget files from this server**, which serves them under `/assets/` and points each key's snippet at them.
 
-capd then updates them by itself once the newest widget and WebAssembly releases on npm are at least a day old. A release that comes out during that day starts the wait again, so a version that gets fixed quickly never reaches your site. Servers that already serve the files get this too when you upgrade capd. To stay on one version, turn off **Update automatically** and pick it there.
+capd then updates them by itself once the newest widget and WebAssembly releases on npm are at least a day old. A release that comes out during that day starts the wait again, so a version that gets fixed quickly never reaches your site. Servers that already serve the files get this too when you upgrade capd. Versions that can break things, such as going from 0.1 to 0.2 or from 1.x to 2.0, are never installed by themselves. To install one, or to stay on one version, open **Advanced** there, turn off updates and pick the version. The sidebar shows a warning while automatic updates are off.
 
 capd checks `registry.npmjs.org` once an hour and downloads the files from `cdn.jsdelivr.net`, so allow both if your firewall limits outgoing traffic.
 

@@ -157,7 +157,7 @@ const save = async () => {
     <Row label="Update the temporary email list every week" for="list-updates">
       <Switch id="list-updates" bind:checked={form.updates} />
     </Row>
-    <Unfold open={form.updates}>
+    <Unfold nested open={form.updates}>
       <Row label="Download the list from" for="list-url" help="A text file with one domain per line.">
         <Input id="list-url" class="@2xl/row:max-w-80" type="url" inputmode="url" placeholder={LIST_URL} bind:value={form.url} />
       </Row>

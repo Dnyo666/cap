@@ -1,7 +1,7 @@
 <script>
 import { onMount, tick, untrack } from "svelte";
 import { cubicOut } from "svelte/easing";
-import { botId, botName } from "../../../../src/policy/bots.js";
+import { botName, namedBotId } from "../../../../src/policy/bots.js";
 import AgentIcon from "../../components/cap/AgentIcon.svelte";
 import {
   Button,
@@ -61,6 +61,7 @@ import { locale, nf } from "../../lib/locale.js";
 import {
   addEntry,
   app,
+  hasNetworkSource,
   navigate,
   projectOf,
   setQuery,
@@ -86,12 +87,7 @@ import { ruleDraft } from "../rules/draft.svelte.js";
 import AddToListModal, { prefetchLists } from "./AddToListModal.svelte";
 import { asRule } from "./asRule.js";
 import Cell from "./Cell.svelte";
-import {
-  COLUMN_LABELS,
-  columnsFor,
-  defaultColumns,
-  inOrder,
-} from "./columns.js";
+import { columnLabel, columnsFor, defaultColumns, inOrder } from "./columns.js";
 import EventDrawer from "./EventDrawer.svelte";
 import {
   fromView,
@@ -850,7 +846,6 @@ const toggleColumn = (id, on) => {
   if (id === "lists" && on) refresh();
 };
 
-const placed = $derived(shownColumns.includes("location"));
 const HEADS = {
   time: "w-px min-w-31 ps-10 max-lg:hidden",
   policy: "w-px min-w-28 max-lg:hidden",
@@ -1886,9 +1881,9 @@ const outcomeIntent = (id) => (node) => {
   </span>
 {/snippet}
 
-{#snippet steps(g, title)}
+{#snippet steps(g)}
   {@const r = g.events.find((x) => x.type === "redeem")}
-  {@const note = [title, r?.outcome === "pass" && r.solve_ms && `in ${latency(r.solve_ms)}`].filter(Boolean).join(" ")}
+  {@const note = r?.outcome === "pass" && r.solve_ms ? `Solved in ${latency(r.solve_ms)}` : ""}
   {#if note}<span class="ev-sub truncate text-xs text-muted-foreground max-lg:hidden" title={note}>{note}</span>{/if}
 {/snippet}
 
@@ -1899,10 +1894,10 @@ const outcomeIntent = (id) => (node) => {
   {@const account = accountOf(e, g)}
   {@const kind = g.timedOut ? ["Challenge expired", "clock", "bg-muted text-faint-foreground"] : e.outcome === "block" && e.type !== "account" ? [STEP_NAMES[e.type] ?? "Request", "ban", "bg-destructive/12 text-destructive"] : e.outcome === "limit" ? [STEP_NAMES[e.type] ?? "Request", "hourglass", "bg-violet/12 text-violet"] : failedKind(e) ?? (account ? accountKind(account) : null) ?? (KINDS[e.type] ?? [e.type, "events", "bg-muted text-muted-foreground"])}
   {@const score = e.score == null ? null : Math.round(e.score * 100)}
-  {@const note = g.timedOut ? "" : withoutVerb(decisionNote(g.events.find((x) => x.outcome !== "pass" && x.outcome === g.decision) ?? e), d)}
   {@const who = g.client}
   {@const hasCode = !!(who.country && /^[A-Za-z0-9]{2}$/.test(who.country))}
-  {@const bot = e.type === "redeem" ? botId(e.flags) : null}
+  {@const bot = e.type === "redeem" ? namedBotId(e.flags, e.outcome) : null}
+  {@const note = g.timedOut || (bot && !e.rule) ? "" : withoutVerb(decisionNote(g.events.find((x) => x.outcome !== "pass" && x.outcome === g.decision) ?? e), d)}
   {@const about = e.rule ? ["rule", e.rule] : [e.agent && "agent", e.agent]}
   {@const agent = !e.rule && !bot && e.agent}
   {@const title = g.events.length > 1 && !g.timedOut ? g.title : kind[0]}
@@ -1974,13 +1969,14 @@ const outcomeIntent = (id) => (node) => {
         </span>
         <span class="flex min-w-0 flex-col">
           <span class="line-clamp-3 leading-[15.5px] lg:line-clamp-2 wrap-anywhere whitespace-normal {plain ? 'text-muted-foreground' : ''}">
-            <span class={note && lead !== note ? "me-1" : ""} {@attach entityHover(...(bot ? ["bot", bot] : lead === note ? about : []), { siteKey: e.site_key })}>{lead}</span>{#if lead !== title}<span class="sr-only">, {title}</span>{/if}
+            {#if lead !== title}<span class="me-1 text-muted-foreground">{title}</span>{/if}
+            <span class={note && lead !== note ? "me-1" : ""} {@attach entityHover(...(bot ? ["bot", bot] : lead === note ? about : []), { siteKey: e.site_key })}>{lead}</span>
             {#if note && lead !== note}<span class="text-muted-foreground" {@attach entityHover(...about, { siteKey: e.site_key })}>{note}</span>{/if}
           </span>
           {#if g.events.length > 1}
-            {@render steps(g, lead !== title && title)}
+            {@render steps(g)}
           {:else}
-            {@const sub = [lead !== title && title, (lead === title || e.type !== "siteverify") && kindNote(e)].filter(Boolean).join(" ")}
+            {@const sub = lead === title || e.type !== "siteverify" ? kindNote(e) : ""}
             {#if sub}<span class="ev-sub truncate text-xs text-muted-foreground max-lg:hidden" title={sub}>{sub}</span>{/if}
           {/if}
           <span class="truncate text-xs lg:hidden"><span class={plain ? "text-muted-foreground" : decision[1]}>{decision[0]}</span><span class="text-muted-foreground">, {clock.format(new Date(g.ts))}{project ? `, ${keyName(e.site_key)}` : ""}</span></span>
@@ -2008,12 +2004,12 @@ const outcomeIntent = (id) => (node) => {
                 code={who.country}
                 alt={countryName(who.country)}
                 title={countryName(who.country)}
-                class="h-2.5 w-3.5 {placed ? 'min-[1360px]:hidden' : ''}"
+                class="h-2.5 w-3.5"
               />
             {/if}
             {@render ipButton()}
           </span>
-          {#if who.browser}<span class="ev-sub truncate text-xs text-muted-foreground {hasCode ? (placed ? 'max-[1359px]:ps-5' : 'ps-5') : ''}">{who.browser}{who.os ? ` on ${who.os}` : ""}</span>{/if}
+          {#if who.browser}<span class="ev-sub truncate text-xs text-muted-foreground {hasCode ? 'ps-5' : ''}">{who.browser}{who.os ? ` on ${who.os}` : ""}</span>{/if}
         </span>
       {:else}
         <span class="text-muted-foreground">{who.type === "siteverify" ? "Your server" : "No IP"}</span>
@@ -2026,8 +2022,8 @@ const outcomeIntent = (id) => (node) => {
         <span class="flex items-center gap-2.5">
           {#if who.asn}
             <span class="flex shrink-0" {@attach entityHover(people && "network", who.asn, { siteKey: who.site_key, known: { org: who.asn_org, country: who.country } })}><NetworkLogo asn={who.asn} size={22} /></span>
-          {:else if hasCode}
-            <span class="flex w-[22px] shrink-0 justify-center"><RegionFlag code={who.country} /></span>
+          {:else if hasNetworkSource()}
+            <span class="w-[22px] shrink-0"></span>
           {/if}
           <span class="ev-place flex min-w-0 flex-col">
             {#if network}
@@ -2164,7 +2160,7 @@ const outcomeIntent = (id) => (node) => {
       <div class="max-lg:hidden">
         <MenuSub label="Columns" width="w-48">
           {#each possible.filter((id) => id !== "time" && id !== "event") as id (id)}
-            <DropdownMenuCheckboxItem bind:checked={() => shownColumns.includes(id), (v) => toggleColumn(id, v)} closeOnSelect={false}>{COLUMN_LABELS[id]}</DropdownMenuCheckboxItem>
+            <DropdownMenuCheckboxItem bind:checked={() => shownColumns.includes(id), (v) => toggleColumn(id, v)} closeOnSelect={false}>{columnLabel(id)}</DropdownMenuCheckboxItem>
           {/each}
           <MenuSeparator />
           <DropdownMenuCheckboxItem bind:checked={dense} closeOnSelect={false}>Compact rows</DropdownMenuCheckboxItem>
@@ -2450,7 +2446,7 @@ const outcomeIntent = (id) => (node) => {
               </span>
             </TableHead>
             {#each shownColumns as col (col)}
-              <TableHead class={(tight && TIGHT[col]) || HEADS[col] || `w-px min-w-24 ${seen(col)}`} title={col === "scores" ? "Risk score from 0 to 100" : undefined}>{COLUMN_LABELS[col]}</TableHead>
+              <TableHead class={(tight && TIGHT[col]) || HEADS[col] || `w-px min-w-24 ${seen(col)}`} title={col === "scores" ? "Risk score from 0 to 100" : undefined}>{columnLabel(col)}</TableHead>
             {/each}
           </TableRow>
         </TableHeader>

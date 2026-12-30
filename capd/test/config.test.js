@@ -223,6 +223,50 @@ describe("server env fallback", () => {
       duckdbThreads: 3,
     });
 
+    const page = async () => {
+      const res = await fetch(`${server.base}/`, {
+        headers: { cookie: "cap_authed=yes" },
+      });
+      const [connect] = res.headers
+        .get("content-security-policy")
+        .match(/connect-src [^;]*/);
+      return { connect, html: await res.text() };
+    };
+    const setMap = (body) =>
+      server.call("PUT", "/server/settings/server", body);
+    if (existsSync(join(CAPD, "public/dist/index.html"))) {
+      const standard = await page();
+      expect(standard.connect).toEndWith("/@cap.js/");
+      expect(standard.connect).not.toContain("openfreemap");
+      expect(standard.html).not.toContain("CAP_PAGE");
+      await setMap({
+        ipMapMode: "custom",
+        ipMapStyleUrl: "https://maps.example.com/dark/style.json",
+      });
+      const own = await page();
+      expect(own.connect).toEndWith(" https://maps.example.com");
+      expect(own.connect).not.toContain("openfreemap");
+      await setMap({ ipMapMode: "off" });
+      const off = await page();
+      expect(off.connect).toEndWith("/@cap.js/");
+      await setMap({ ipMapMode: "offline", ipMapStyleUrl: "" });
+    }
+    for (const ipMapStyleUrl of [
+      "https://a;script-src/style.json",
+      "https://user@a.example/style.json",
+      "javascript:alert(1)",
+      "http://maps.example.com/style.json",
+      "https://maps.example.com:99999/style.json",
+      "https://1.2.3.999/style.json",
+    ])
+      expect((await setMap({ ipMapMode: "custom", ipMapStyleUrl })).success).not.toBe(
+        true,
+      );
+    expect(await server.call("GET", "/server/settings/server")).toMatchObject({
+      ipMapMode: "offline",
+      ipMapStyleUrl: "",
+    });
+
     const saved = await server.call("PUT", "/server/settings/analytics", {
       retentionDays: 14,
     });

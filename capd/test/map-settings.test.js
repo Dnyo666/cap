@@ -3,6 +3,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -560,5 +561,51 @@ describe("world.js polygon ID & region centroid contracts", () => {
     expect(regionCentroids.HK).toEqual([22.3, 114.2]);
     expect(regionCentroids.MO).toEqual([22.2, 113.5]);
     expect(regionCentroids.XK).toEqual([42.66, 21.16]);
+  });
+});
+
+describe("upstream-sync compliance guardrails", () => {
+  const walk = (dir) => {
+    const files = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) files.push(...walk(full));
+      else if (/\.(js|mjs|ts|svelte|md)$/.test(entry.name)) files.push(full);
+    }
+    return files;
+  };
+
+  test("zero openfreemap references exist across capd/src, capd/dashboard/src, demo-dashboard/src, and compliance docs", () => {
+    const roots = [
+      join(import.meta.dir, "../src"),
+      join(import.meta.dir, "../dashboard/src"),
+      join(import.meta.dir, "../../demo-dashboard/src"),
+    ];
+    const hits = [];
+    for (const r of roots) {
+      for (const f of walk(r)) {
+        if (/openfreemap/i.test(readFileSync(f, "utf8"))) hits.push(f);
+      }
+    }
+    const complianceDoc = readFileSync(
+      join(import.meta.dir, "../../docs/guide/compliance.md"),
+      "utf8",
+    );
+    expect(hits).toEqual([]);
+    expect(complianceDoc).not.toMatch(/openfreemap/i);
+  });
+
+  test("demo-dashboard mocks contain no independent XK (Kosovo) country entries", () => {
+    const cities = readFileSync(
+      join(import.meta.dir, "../../demo-dashboard/src/mock/cities.js"),
+      "utf8",
+    );
+    const model = readFileSync(
+      join(import.meta.dir, "../../demo-dashboard/src/mock/model.js"),
+      "utf8",
+    );
+    expect(cities).not.toMatch(/\bXK\s*:/);
+    expect(model).not.toMatch(/\["XK"/);
+    expect(model).not.toMatch(/\bXK\s*:/);
   });
 });

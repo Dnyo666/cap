@@ -282,7 +282,7 @@ const chain = computed(() => {
   if (k === "tamper") return [you, node("browser", n.browser, "bad"), site];
   if (k === "unfinished") return [you, node("browser", n.browser, "wait"), site];
   if (k === "site") return [you, browser, node("cap", "Cap", "bad")];
-  if (k === "siteFault") return [you, browser, { ...site, state: "bad" }];
+  if (k === "siteFault" || k === "siteRule") return [you, browser, { ...site, state: "bad" }];
   if (k === "checking") return [you, node("browser", n.browser, "pending"), site];
   return [you, browser, { ...site, state: "ok" }];
 });
@@ -305,10 +305,15 @@ const lead = computed(() => {
 
 const urlText = computed(() => fromUrl.value?.replace(/^https?:\/\//, "") ?? "");
 
-const extensionsLine = computed(() => {
-  const names = kind.value === "tamper" ? (extensions.value ?? []).map((e) => e.name).slice(0, 3) : [];
-  return names.length ? t.value.extensionsNoticed.replace("{list}", new Intl.ListFormat(lang.value, { type: "conjunction" }).format(names)) : null;
-});
+const iconless = ref(new Set());
+const shownExtensions = computed(() =>
+  kind.value === "tamper"
+    ? (extensions.value ?? []).map(({ id, name }) => {
+        const iconId = id ?? domSignatures.find(([known]) => known === name)?.[2];
+        return { name, icon: iconId && !iconless.value.has(name) ? `/assets/extensions/${iconId}.webp` : null };
+      })
+    : [],
+);
 
 const steps = computed(() => {
   const { steps: s, hints } = t.value;
@@ -624,7 +629,7 @@ const runCheck = () =>
     const json = (b) => new Response(JSON.stringify(b), { status: 200, headers: { "Content-Type": "application/json" } });
     const mine = async (url, options) => {
       if (!url.startsWith(ENDPOINT)) return prev ? prev(url, options) : fetch(url, options);
-      if (url.endsWith("challenge")) {
+      if (url.split("?")[0].endsWith("challenge")) {
         return json({
           challenge: Array.from({ length: 4 }, () => [hex(16), hex(2)]),
           token: "",
@@ -817,7 +822,9 @@ onMounted(async () => {
       server?.instrFailure?.error === "csp_blocked" ||
       ["instr_csp_blocked", "instr_isolated", "instr_host_unreachable", "instr_widget_outdated"].includes(server?.reason)
         ? "siteFault"
-        : "passed";
+        : ["rule", "signal"].includes(server?.reason)
+          ? "siteRule"
+          : "passed";
     return;
   }
 
@@ -838,6 +845,8 @@ onMounted(async () => {
     checkMs: Math.round(performance.now() - started),
     widgetError: out.widgetError ?? null,
     verdict: r && { valid: r.valid, reason: r.reason ?? null, riskFlags: r.riskFlags ?? [], checks: r.checks ?? null },
+    failed: (r?.checks ?? []).filter((c) => !c.passed).map((c) => [c.id, `${c.detail ?? ""}`.slice(0, 200)]),
+    runs: r?.runs ?? null,
     agentSummary: agent,
     telemetry: await collect().catch((e) => ({ error: `${e?.message ?? e}` })),
     instr: evaluation?.sent ?? null,
@@ -858,7 +867,7 @@ onMounted(async () => {
             setTimeout(() => done(null), 3000);
             frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
             frame.style.cssText = "position:absolute;width:1px;height:1px;top:-9999px;left:-9999px;border:none;opacity:0;";
-            frame.srcdoc = `<!DOCTYPE html><html><body><script>(function(){var r={tampered:[],evalError:null,functionError:null,error:null};try{var fts=Function.prototype.toString;var items=[["Function.prototype.toString",fts],["Reflect.apply",Reflect.apply],["String.prototype.indexOf",String.prototype.indexOf],["Object.keys",Object.keys],["Array.isArray",Array.isArray],["Array.prototype.sort",Array.prototype.sort],["Array.prototype.slice",Array.prototype.slice],["Array.prototype.indexOf",Array.prototype.indexOf],["Array.prototype.push",Array.prototype.push],["String.prototype.charCodeAt",String.prototype.charCodeAt],["String.fromCharCode",String.fromCharCode],["Number.prototype.toString",Number.prototype.toString],["Object.freeze",Object.freeze],["Object.defineProperty",Object.defineProperty],["Performance.prototype.now",Performance.prototype.now],["JSON.parse",JSON.parse],["Math.round",Math.round],["Math.max",Math.max],["Math.min",Math.min],["eval",eval],["Function",Function],["EvalError",EvalError],["Event.prototype.timeStamp",Object.getOwnPropertyDescriptor(Event.prototype,"timeStamp").get]];for(var i=0;i<items.length;i++){var f=items[i][1],s=null;try{s=typeof f==="function"?String(fts.call(f)):typeof f}catch(x){s="toString threw: "+x}if(typeof s!=="string"||s.indexOf("[native code]")<=0)r.tampered.push({name:items[i][0],source:String(s).slice(0,200)})}try{(0,eval)("0")}catch(x){r.evalError=String(x).slice(0,200)}try{Function("")}catch(x){r.functionError=String(x).slice(0,200)}}catch(x){r.error=String(x).slice(0,200)}parent.postMessage({nonce:${JSON.stringify(nonce)},result:r},"*")})()</scr${"ipt"}></body></html>`;
+            frame.srcdoc = `<!DOCTYPE html><html><body><script>(function(){var r={tampered:[],files:[],evalError:null,functionError:null,error:null};try{var fts=Function.prototype.toString;var items=[["Function.prototype.toString",fts],["Reflect.apply",Reflect.apply],["String.prototype.indexOf",String.prototype.indexOf],["Object.keys",Object.keys],["Array.isArray",Array.isArray],["Array.prototype.sort",Array.prototype.sort],["Array.prototype.slice",Array.prototype.slice],["Array.prototype.indexOf",Array.prototype.indexOf],["Array.prototype.push",Array.prototype.push],["String.prototype.charCodeAt",String.prototype.charCodeAt],["String.fromCharCode",String.fromCharCode],["Number.prototype.toString",Number.prototype.toString],["Object.freeze",Object.freeze],["Object.defineProperty",Object.defineProperty],["Performance.prototype.now",Performance.prototype.now],["JSON.parse",JSON.parse],["Math.round",Math.round],["Math.max",Math.max],["Math.min",Math.min],["eval",eval],["Function",Function],["EvalError",EvalError],["Event.prototype.timeStamp",Object.getOwnPropertyDescriptor(Event.prototype,"timeStamp").get]];for(var i=0;i<items.length;i++){var f=items[i][1],s=null;try{s=typeof f==="function"?String(fts.call(f)):typeof f}catch(x){s="toString threw: "+x}if(typeof s!=="string"||s.indexOf("[native code]")<=0)r.tampered.push({name:items[i][0],source:String(s).slice(0,200)})}if(r.tampered.length){var add=function(u){var m=/(?:chrome|moz|safari-web)-extension:\\/\\/[^\\s:)]+/.exec(String(u||""));if(m&&r.files.length<6&&r.files.indexOf(m[0])<0)r.files.push(m[0].slice(0,160))};var own=Object.getOwnPropertyDescriptor(Error,"prepareStackTrace");try{Error.prepareStackTrace=function(e,c){try{c.forEach(function(k){add(k.getFileName());add(k.getScriptNameOrSourceURL())})}catch(x){}return String(e)};for(var j=0;j<items.length;j++){try{items[j][1].call({})}catch(x){try{add(x.stack);add(x.fileName)}catch(y){}}}}finally{if(own)Object.defineProperty(Error,"prepareStackTrace",own);else delete Error.prepareStackTrace}}try{(0,eval)("0")}catch(x){r.evalError=String(x).slice(0,200)}try{Function("")}catch(x){r.functionError=String(x).slice(0,200)}}catch(x){r.error=String(x).slice(0,200)}parent.postMessage({nonce:${JSON.stringify(nonce)},result:r},"*")})()</scr${"ipt"}></body></html>`;
             document.body.appendChild(frame);
           })
         : null,
@@ -957,7 +966,18 @@ onBeforeUnmount(() => {
           <section class="ts-hero" role="status" aria-live="polite">
             <h1 class="ts-headline"><template v-for="(part, i) in headline" :key="i"><span v-if="part.host" class="ts-headline-host">{{ part.text }}</span><template v-else>{{ part.text }}</template></template></h1>
             <p v-if="lead" class="ts-lead">{{ lead }}</p>
-            <p v-if="extensionsLine" class="ts-ext">{{ extensionsLine }}</p>
+            <template v-if="shownExtensions.length">
+              <p id="ts-ext-label" class="ts-ext-label">{{ t.extensionsNoticed }}</p>
+              <ul class="ts-exts" role="list" aria-labelledby="ts-ext-label">
+                <li v-for="e in shownExtensions" :key="e.name" class="ts-ext">
+                  <img v-if="e.icon" class="ts-ext-icon" :src="e.icon" alt="" width="24" height="24" @error="iconless.add(e.name)" />
+                  <svg v-else class="ts-ext-icon ts-ext-puzzle" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M10 5.5a2 2 0 1 1 4 0V7h3a1.5 1.5 0 0 1 1.5 1.5V11H17a2 2 0 1 0 0 4h1.5v3a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 18v-3H7a2 2 0 1 0 0-4H5.5V8.5A1.5 1.5 0 0 1 7 7h3Z" />
+                  </svg>
+                  <span>{{ e.name }}</span>
+                </li>
+              </ul>
+            </template>
           </section>
 
         </div>
@@ -1660,11 +1680,47 @@ onBeforeUnmount(() => {
   text-wrap: pretty;
 }
 
-.ts-ext {
+.ts-ext-label {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.ts-exts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px 20px;
   margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ts-ext {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
   font-size: 15px;
   line-height: 22px;
-  font-weight: 600;
+  font-weight: 500;
+  text-align: left;
+}
+
+.ts-ext-icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+}
+
+.ts-ext-puzzle {
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
 }
 
 .ts-ghost[aria-busy="true"] {
@@ -2662,6 +2718,10 @@ onBeforeUnmount(() => {
 
   .ts-lead {
     margin-left: 0;
+  }
+
+  .ts-exts {
+    justify-content: flex-start;
   }
 
   .ts-page {

@@ -419,6 +419,11 @@ function seed() {
         duckdbThreads: 2,
         disposableUpdates: true,
         disposableUrl: "",
+        worldMapMode: "on",
+        worldMapAttribution: "",
+        ipMapMode: "offline",
+        ipMapStyleUrl: "",
+        hasTiandituTk: false,
       },
       proxyAuth: {
         mode: "off",
