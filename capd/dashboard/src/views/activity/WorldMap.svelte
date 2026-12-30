@@ -129,7 +129,7 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
     regionSubLabel,
   } from "../../lib/geo.js";
 
-  let { values = {}, color = "var(--chart-3)", diverging = false, describe, onpick, countries, highlight = null, points = [], onpoint, class: klass = "" } = $props();
+  let { values = {}, color = "var(--chart-3)", diverging = false, share = false, describe, onpick, countries, highlight = null, points = [], onpoint, class: klass = "" } = $props();
 
   const readMapConfig = () => {
     const m = globalThis.__CAP_MAP__ ?? globalThis.CAP_PAGE?.map;
@@ -174,9 +174,10 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
     const rawList = Object.values(values).filter((v) => v > 0);
     const isShare =
       !diverging &&
-      rawList.length > 0 &&
-      rawList.every((v) => v <= 1) &&
-      rawList.some((v) => !Number.isInteger(v));
+      (share ||
+        (rawList.length > 0 &&
+          rawList.every((v) => v <= 1) &&
+          rawList.some((v) => !Number.isInteger(v))));
 
     if (countries?.current && (diverging || isShare)) {
       const curAgg = new Map();
@@ -292,11 +293,13 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
     if (diverging) return null;
     const list = Object.values(mappedValues).filter((v) => v > 0);
     if (!list.length) return null;
-    const share = list.every((v) => v <= 1) && list.some((v) => !Number.isInteger(v));
+    const isShare =
+      share ||
+      (list.every((v) => v <= 1) && list.some((v) => !Number.isInteger(v)));
     const top = Math.max(...list);
     return {
-      min: share ? "0%" : "0",
-      max: share ? `${Math.round(top * 100)}%` : compact(top),
+      min: isShare ? "0%" : "0",
+      max: isShare ? `${Math.round(top * 100)}%` : compact(top),
       steps: [0, 1, 2, 3, 4].map((k) => `color-mix(in oklab, ${color} ${15 + k * 21.25}%, var(--muted))`),
     };
   });
@@ -315,11 +318,38 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
     const vh = typeof window === "undefined" ? 0 : window.innerHeight;
     const flip = hover.x + gap + tipSize.w > vw - 8;
     const left = flip ? hover.x - gap - tipSize.w : hover.x + gap;
-    const top = Math.min(Math.max(8, hover.y - 10), vh - tipSize.h - 8);
+    const top = Math.max(8, Math.min(hover.y - 10, vh - tipSize.h - 8));
     return { left: Math.max(8, left), top };
   });
 
-  const announce = $derived(hover?.keyboard ? `${countryName(hover.code)}${describe?.(hover.code) ? `, ${describe(hover.code)}` : ""}` : "");
+  const announce = $derived.by(() => {
+    if (!hover?.keyboard) return "";
+    const name = countryName(hover.code);
+    if (rich) {
+      const members = (countries?.current ?? []).filter(
+        (r) => parentRegion(r.value) === hover.code && (r.n ?? 0) > 0,
+      );
+      if (members.length) {
+        const totalN = members.reduce((a, r) => a + (r.n ?? 0), 0);
+        const blockedN = members.reduce((a, r) => a + (r.blocked ?? 0), 0);
+        if (share)
+          return `${name}, ${Math.round((blockedN / totalN) * 100)}% blocked of ${compact(totalN)}`;
+        return `${name}, ${compact(totalN)} ${totalN === 1 ? "event" : "events"}`;
+      }
+    }
+    const subs = subEntriesFor(hover.code);
+    if (subs.length) {
+      const parts = subs
+        .map(
+          (s) =>
+            `${regionSubLabel[s.code] ?? countryName(s.code)}${s.text ? ` ${s.text}` : ""}`,
+        )
+        .join(", ");
+      return `${name}: ${parts}`;
+    }
+    const detail = describe?.(hover.code);
+    return detail ? `${name}, ${detail}` : name;
+  });
 
   const highlightParent = $derived(highlight ? parentRegion(highlight) : null);
   const highlightSub = $derived(
@@ -591,7 +621,8 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
   });
 
   $effect(() => {
-    if (!canvas) return;
+    const el = canvas;
+    if (!el) return;
     const listeners = {
       pointermove: (e) => {
         if (drag) {
@@ -612,7 +643,7 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
         dragged = false;
         if (zoom > 1 && e.button === 0) {
           drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
-          canvas.setPointerCapture(e.pointerId);
+          el.setPointerCapture(e.pointerId);
         }
         if (e.pointerType === "mouse") return;
         tapped = hover?.touch ? (hover.dot?.key ?? hover.code) : null;
@@ -627,7 +658,7 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
       wheel: (e) => {
         if (!e.ctrlKey && !e.metaKey) return;
         e.preventDefault();
-        const rect = canvas.getBoundingClientRect();
+        const rect = el.getBoundingClientRect();
         hover = null;
         zoomAt(Math.exp(-e.deltaY * 0.01), e.clientX - rect.left, e.clientY - rect.top, false);
       },
@@ -641,9 +672,9 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
         else onpick?.(hover.code);
       },
     };
-    for (const [type, fn] of Object.entries(listeners)) canvas.addEventListener(type, fn, { passive: type !== "wheel" });
+    for (const [type, fn] of Object.entries(listeners)) el.addEventListener(type, fn, { passive: type !== "wheel" });
     return () => {
-      for (const [type, fn] of Object.entries(listeners)) canvas?.removeEventListener(type, fn);
+      for (const [type, fn] of Object.entries(listeners)) el.removeEventListener(type, fn);
     };
   });
 
@@ -719,7 +750,7 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
       </div>
     {/if}
     {#if mapConfig.worldMapAttribution}
-      <p class="pointer-events-none absolute right-16 bottom-[3%] max-w-[50%] truncate text-[10px] text-muted-foreground/75">{mapConfig.worldMapAttribution}</p>
+      <p class="pointer-events-none absolute right-9 bottom-[3%] max-w-[calc(100%-3rem)] truncate rounded bg-background/85 px-1.5 py-0.5 text-[10px] text-muted-foreground backdrop-blur-sm sm:right-16 sm:max-w-[38%]">{mapConfig.worldMapAttribution}</p>
     {/if}
     <div class="absolute right-0 bottom-[3%] flex-col sm:flex-row flex overflow-hidden rounded-md border border-border bg-card/90 backdrop-blur-sm">
       {#each [{ label: "Zoom in", factor: 2, off: zoom >= MAX_ZOOM }, { label: "Zoom out", factor: 0.5, off: zoom <= 1 }] as b (b.label)}
@@ -748,15 +779,15 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
       }}
       bind:offsetWidth={tipSize.w}
       bind:offsetHeight={tipSize.h}
-      class="pointer-events-none fixed z-50 top-0 left-0 rounded-lg bg-popover text-xs text-popover-foreground shadow-overlay {rich && !hover.dot ? 'w-60 p-2.5' : subs.length ? 'w-56 p-2.5' : 'flex items-center gap-1.5 px-2.5 py-1.5 whitespace-nowrap'}"
+      class="pointer-events-none fixed z-50 top-0 left-0 max-w-[calc(100vw-16px)] rounded-lg bg-popover text-xs text-popover-foreground shadow-overlay {rich && !hover.dot ? 'w-60 p-2.5' : subs.length ? 'w-60 p-2.5' : 'flex items-center gap-1.5 px-2.5 py-1.5'}"
       style:translate="{Math.round(tipPos.left)}px {Math.round(tipPos.top)}px"
       aria-hidden="true"
     >
       {#if hover.dot}
         {#if hover.code}<RegionFlag code={hover.code} class="h-3.5 w-[18px]" />{/if}
-        <span class="font-medium">{hover.dot.name}</span>
-        <span class="text-muted-foreground tabular-nums">{compact(hover.dot.n)} events</span>
-        {#if hover.touch && onpoint}<span class="text-muted-foreground">Tap again to open</span>{/if}
+        <span class="min-w-0 truncate font-medium">{hover.dot.name}</span>
+        <span class="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">{compact(hover.dot.n)} events</span>
+        {#if hover.touch && onpoint}<span class="shrink-0 whitespace-nowrap text-muted-foreground">Tap again to open</span>{/if}
       {:else if rich}
         <CountryCard code={hover.code} {countries} hint={hover.touch && onpick ? "Tap again to see events" : ""} />
       {:else if subs.length}
@@ -776,9 +807,9 @@ export const loadWorld = () => loadWorldData().then((d) => d.shapes);
         {#if hover.touch && onpick}<p class="mt-1.5 text-muted-foreground">Tap again to open</p>{/if}
       {:else}
         <RegionFlag code={hover.code} class="h-3.5 w-[18px]" />
-        <span class="font-medium">{countryName(hover.code)}</span>
-        {#if describe?.(hover.code)}<span class="text-muted-foreground tabular-nums">{describe(hover.code)}</span>{/if}
-        {#if hover.touch && onpick}<span class="text-muted-foreground">Tap again to open</span>{/if}
+        <span class="min-w-0 truncate font-medium">{countryName(hover.code)}</span>
+        {#if describe?.(hover.code)}<span class="shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">{describe(hover.code)}</span>{/if}
+        {#if hover.touch && onpick}<span class="shrink-0 whitespace-nowrap text-muted-foreground">Tap again to open</span>{/if}
       {/if}
     </div>
   {/if}

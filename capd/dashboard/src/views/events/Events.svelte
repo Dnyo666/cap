@@ -56,7 +56,7 @@ import {
 } from "../../lib/catalog.svelte.js";
 import { firstRows, rowsInView } from "../../lib/first-rows.svelte.js";
 import { compact, fullFmt, latency } from "../../lib/format.js";
-import { countryName } from "../../lib/geo.js";
+import { countryName, regionGroup } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import {
   addEntry,
@@ -526,16 +526,31 @@ const unfold = async (id, want, quiet = false) => {
 };
 const MAP_DIMS = [["country", "Countries / Regions"]];
 const VIEWS = { list: "Time", top: "Top", map: "Map", hours: "Hours" };
+const worldMapOn = $derived(app.settings.map?.worldMapMode !== "off");
+const visibleViews = $derived(
+  worldMapOn
+    ? Object.entries(VIEWS)
+    : Object.entries(VIEWS).filter(([id]) => id !== "map"),
+);
 let view = $state(
   (() => {
     try {
       const v = initial.show ?? localStorage.getItem("cap_events_view");
+      if (v === "map" && app.settings.map?.worldMapMode === "off")
+        return "list";
       return Object.hasOwn(VIEWS, v) ? v : "list";
     } catch {
       return "list";
     }
   })(),
 );
+$effect(() => {
+  if (!worldMapOn && view === "map") {
+    view = "list";
+    boardSeq++;
+    board = { view: null };
+  }
+});
 let board = $state.raw({ view: null });
 let booted = $state(false);
 let dense = $state(
@@ -595,6 +610,7 @@ let boardSeq = 0;
 async function loadBoard(again = false) {
   const my = ++boardSeq;
   const want = view;
+  if (want === "map" && !worldMapOn) return;
   const entry = askBoard(want, again);
   const show = (res) => {
     board = { view: want, outcome, rangeText, data: readBoard(want, res) };
@@ -604,7 +620,11 @@ async function loadBoard(again = false) {
   if (my === boardSeq) show(res);
 }
 const shownView = $derived(
-  view === "list" ? "list" : (board.view ?? (booted ? "list" : view)),
+  view === "list" || (view === "map" && !worldMapOn)
+    ? "list"
+    : board.view === "map" && !worldMapOn
+      ? "list"
+      : (board.view ?? (booted ? "list" : view)),
 );
 
 let valuesFor = "";
@@ -640,9 +660,10 @@ const suggestValues = () => {
 };
 
 const setView = (v) => {
-  store("cap_events_view", v);
-  view = v;
-  if (v !== "list") {
+  const next = v === "map" && !worldMapOn ? "list" : v;
+  store("cap_events_view", next);
+  view = next;
+  if (next !== "list") {
     loadBoard();
     return;
   }
@@ -650,6 +671,7 @@ const setView = (v) => {
   board = { view: null };
 };
 const warmView = (id) => {
+  if (id === "map" && !worldMapOn) return;
   if (id !== "list" && id !== view) askBoard(id);
 };
 
@@ -2063,7 +2085,7 @@ const outcomeIntent = (id) => (node) => {
         pickSlice(from, to);
       }}
     />
-  {:else if shownView === "map" && d.country?.length}
+  {:else if shownView === "map" && worldMapOn && d.country?.length}
     <div class="grid items-center gap-x-8 gap-y-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <WorldMap
         values={Object.fromEntries(d.country.map((r) => [r.value, r.n]))}
@@ -2071,7 +2093,15 @@ const outcomeIntent = (id) => (node) => {
           const r = d.country.find((x) => x.value === code);
           return r ? `${n(r.n)} ${r.n === 1 ? "event" : "events"}` : "";
         }}
-        onpick={(code) => pickTop([`country:${code}`])}
+        onpick={(code) => {
+          const members = regionGroup(code);
+          if (members.length <= 1) return pickTop([`country:${code}`]);
+          const seen = new Set(
+            d.country.filter((r) => (r.n ?? 0) > 0).map((r) => r.value),
+          );
+          const active = members.filter((c) => seen.has(c));
+          pickTop((active.length ? active : members).map((c) => `country:${c}`));
+        }}
         points={(d.city ?? []).map((r) => ({ name: r.value, country: r.label, lat: r.lat, lon: r.lon, n: r.n }))}
         onpoint={({ name, country }) => pickTop([`city:${name}`, ...(country ? [`country:${country}`] : [])])}
       />
@@ -2107,7 +2137,7 @@ const outcomeIntent = (id) => (node) => {
       </Button>
     {/snippet}
     <DropdownMenuRadioGroup bind:value={() => view, setView}>
-      {#each Object.entries(VIEWS) as [id, label] (id)}
+      {#each visibleViews as [id, label] (id)}
         <DropdownMenuRadioItem value={id} onpointerenter={() => warmView(id)} onfocus={() => warmView(id)}>{label}</DropdownMenuRadioItem>
       {/each}
     </DropdownMenuRadioGroup>

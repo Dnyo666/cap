@@ -1,6 +1,7 @@
 import { db, hgetall } from "#db";
 import { ownStore } from "./account/scope.js";
 import { opensWithCurrentKey, resealSecret, sealSecret } from "./secret-box.js";
+import { TIANDITU_SECRET_SCOPE } from "./server-settings.js";
 
 const resealItems = async (key, scope) => {
   let items;
@@ -72,9 +73,48 @@ export async function endSessionsOnKeyChange() {
   );
 }
 
+const resealServerSettings = async () => {
+  const raw = await db.get("settings:server");
+  if (!raw) return 0;
+  let saved;
+  try {
+    saved = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  if (!saved || typeof saved !== "object") return 0;
+  if (
+    typeof saved.ipMapTiandituTkSealed === "string" &&
+    saved.ipMapTiandituTkSealed
+  ) {
+    const sealed = resealSecret(
+      TIANDITU_SECRET_SCOPE,
+      saved.ipMapTiandituTkSealed,
+    );
+    if (!sealed) return 0;
+    const { ipMapTiandituTk: _drop, ...rest } = saved;
+    await db.set(
+      "settings:server",
+      JSON.stringify({ ...rest, ipMapTiandituTkSealed: sealed }),
+    );
+    return 1;
+  }
+  if (typeof saved.ipMapTiandituTk === "string" && saved.ipMapTiandituTk) {
+    const sealed = sealSecret(TIANDITU_SECRET_SCOPE, saved.ipMapTiandituTk);
+    if (!sealed) return 0;
+    const { ipMapTiandituTk: _drop, ...rest } = saved;
+    await db.set(
+      "settings:server",
+      JSON.stringify({ ...rest, ipMapTiandituTkSealed: sealed }),
+    );
+    return 1;
+  }
+  return 0;
+};
+
 export async function resealStored() {
   if (!process.env.ADMIN_KEY_PREVIOUS) return;
-  let changed = 0;
+  let changed = await resealServerSettings();
   const projects = await db.smembers("projects");
   const scopes = new Set([
     "@instance",

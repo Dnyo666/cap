@@ -3015,11 +3015,22 @@ for (const [base, scopeOf] of [
   );
 }
 
-route("GET", "/settings/server", () => state.settings.server);
+route("GET", "/settings/server", () => ({
+  ...state.settings.server,
+  mapLockedByEnv: [],
+}));
 route("PUT", "/settings/server", ({ body }) => {
-  state.settings.server = { ...state.settings.server, ...body };
+  const next = { ...state.settings.server, ...body };
+  if (body?.ipMapTiandituTk !== undefined) {
+    next.hasTiandituTk = Boolean(String(body.ipMapTiandituTk).trim());
+  }
+  delete next.ipMapTiandituTk;
+  state.settings.server = next;
   save();
-  return { success: true, settings: state.settings.server };
+  return {
+    success: true,
+    settings: { ...state.settings.server, mapLockedByEnv: [] },
+  };
 });
 
 route("GET", "/settings/analytics", () => ({

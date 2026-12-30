@@ -94,6 +94,7 @@ let loading = $state(false);
 let seq = 0;
 const seen = new Map();
 const flights = new Map();
+const worldMapOn = globalThis.CAP_PAGE?.map?.worldMapMode !== "off";
 let hot = $state(null);
 
 const shown = $derived(share?.chartData?.duration ?? range);
@@ -372,10 +373,11 @@ onMount(() => {
       {#await import("../activity/WorldMap.svelte") then { default: WorldMap }}
         <WorldMap
           highlight={hot}
-          values={Object.fromEntries((list ?? []).map((r) => [r.value, Math.max(1, Math.round((r.n / geo.totalCountry) * 100))]))}
+          share={true}
+          values={Object.fromEntries((list ?? []).map((r) => [r.value, r.n / (geo?.totalCountry || 1)]))}
           describe={(code) => {
             const r = list?.find((x) => x.value === code);
-            return r ? `${percent(r.n, geo.totalCountry)} of attempts` : "No attempts";
+            return r ? `${percent(r.n, geo?.totalCountry || 1)} of attempts` : "No attempts";
           }}
         />
       {:catch}<LoadFailed what="the map" class="aspect-[2.4]" />{/await}
@@ -477,7 +479,7 @@ onMount(() => {
       {/if}
 
       {#if !geo || geo.countries?.length}
-        <ShareBreakdown rows={countries} total={geo?.totalCountry} icon={flagIcon} figure={worldMap} onhover={(code) => (hot = code)} />
+        <ShareBreakdown rows={countries} total={geo?.totalCountry} icon={flagIcon} figure={worldMapOn ? worldMap : null} onhover={worldMapOn ? (code) => (hot = code) : undefined} />
       {/if}
     {/if}
   </main>

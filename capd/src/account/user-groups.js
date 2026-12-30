@@ -12,7 +12,7 @@ export const GROUP_SORTS = {
 };
 
 const countryName = (code) =>
-  /^[A-Z]{2}$/.test(code) ? regionName(code) : code;
+  /^[A-Z0-9]{2}$/.test(code) ? regionName(code) : code;
 
 export async function listUserGroups(
   ctx,

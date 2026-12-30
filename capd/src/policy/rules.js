@@ -124,7 +124,7 @@ export const RULE_FIELDS = {
   account_new_country: {
     type: "bool",
     stage: "account",
-    label: "The country is new for an account with known networks",
+    label: "The country / region is new for an account with known networks",
   },
   account_inactive_days: {
     type: "number",

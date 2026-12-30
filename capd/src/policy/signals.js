@@ -42,7 +42,7 @@ export const SIGNAL_GROUPS = [
       ],
       [
         "timezone_country_mismatch",
-        "The browser's timezone doesn't fit the IP's country, as behind a proxy or VPN",
+        "The browser's timezone doesn't fit the IP's country / region, as behind a proxy or VPN",
         "weak",
       ],
       [

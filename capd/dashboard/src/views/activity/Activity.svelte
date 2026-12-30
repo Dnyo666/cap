@@ -22,7 +22,7 @@ import {
   signalInfo,
 } from "../../lib/catalog.svelte.js";
 import { latency } from "../../lib/format.js";
-import { countryName } from "../../lib/geo.js";
+import { countryName, regionGroup } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
 import {
   app,
@@ -245,6 +245,7 @@ const partial = $derived.by(() => {
   return first > s.length * 0.1 && "new";
 });
 const geo = $derived(hasGeoSource());
+const worldMapOn = $derived(app.settings.map?.worldMapMode !== "off");
 const total = $derived(summary?.total ?? 0);
 
 const n = (v) => nf.format(v ?? 0);
@@ -464,7 +465,8 @@ async function returnTo(top) {
 }
 
 onMount(() => {
-  if (geo) worldMap.then(({ loadWorld }) => loadWorld()).catch(() => {});
+  if (geo && worldMapOn)
+    worldMap.then(({ loadWorld }) => loadWorld()).catch(() => {});
 });
 
 onMount(() => {
@@ -661,6 +663,14 @@ const MAP_METRICS = [
   { id: "change", label: "Change" },
 ];
 
+const pickRegion = (code, cur = []) => {
+  const members = regionGroup(code);
+  if (members.length <= 1) return [`country:${code}`];
+  const seen = new Set(cur.filter((r) => (r.n ?? 0) > 0).map((r) => r.value));
+  const active = members.filter((c) => seen.has(c));
+  return (active.length ? active : members).map((c) => `country:${c}`);
+};
+
 const MAP_BOX =
   "aspect-[2.4] max-sm:mb-5 lg:aspect-auto lg:min-h-[19.75rem] lg:flex-1";
 
@@ -818,7 +828,9 @@ const mapOf = (ins) => {
     <BotNews {siteKey} {bots} />
     <Breakdown label="Threats" tabs={breakdowns.threats} href={link} />
   </div>
+  {#if worldMapOn || showPlaces}
   <div class="grid gap-4 lg:grid-cols-2 xl:grid-cols-3">
+    {#if worldMapOn}
     <InsightCard title="Where traffic comes from" class="lg:col-span-2 {showPlaces ? '' : 'xl:col-span-3'}">
       {#snippet tabs()}
         <SlidingTabs label="Map metric" tabs={MAP_METRICS} bind:value={mapMetric} flat pillClass="rounded-lg bg-background" activeTabClass="text-foreground" tabClass="rounded-lg px-3 py-1.5 text-sm font-medium" class="-ms-3 self-center" />
@@ -834,11 +846,12 @@ const mapOf = (ins) => {
                 class="aspect-[2.4] lg:absolute lg:inset-0 lg:aspect-auto lg:max-w-none"
                 values={map.values}
                 color={mapMetric === "blocked" ? "var(--destructive)" : "var(--chart-3)"}
+                share={mapMetric === "blocked"}
                 diverging={mapMetric === "change"}
                 describe={map.describe}
                 countries={i.countries}
                 highlight={peek}
-                onpick={(code) => drill([`country:${code}`])}
+                onpick={(code) => drill(pickRegion(code, i.countries?.current))}
               />
               {:catch}<LoadFailed what="the map" class="aspect-[2.4] lg:absolute lg:inset-0 lg:aspect-auto" />{/await}
             {#if mapMetric === "change"}
@@ -851,10 +864,12 @@ const mapOf = (ins) => {
           {/if}
         {/if}{#if !insights}<div class={geo ? MAP_BOX : "min-h-21"}></div>{/if}
     </InsightCard>
+    {/if}
     {#if showPlaces}
-      <Breakdown label="Locations" class="lg:max-xl:col-span-2" tabs={breakdowns.locations} href={link} onpeek={peekAt} />
+      <Breakdown label="Locations" class={worldMapOn ? "lg:max-xl:col-span-2" : "lg:col-span-2 xl:col-span-3"} tabs={breakdowns.locations} href={link} onpeek={worldMapOn ? peekAt : undefined} />
     {/if}
   </div>
+  {/if}
   <div class="grid gap-4 lg:grid-cols-2">
     <Breakdown label="Clients" tabs={breakdowns.clients} href={link} />
     <InsightCard title={INSIGHTS.find((t) => t.id === insight).label} class="min-h-[25rem] max-sm:min-h-[29rem]">

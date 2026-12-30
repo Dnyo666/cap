@@ -6,7 +6,7 @@ import { entityHover } from "../accounts/entity/hover.svelte.js";
 let { rows, href } = $props();
 
 const COLUMNS =
-  "grid grid-cols-[minmax(0,1fr)_3.5rem_3.5rem] items-center gap-x-4 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_4rem_4.5rem_4.5rem_8rem_3.5rem_5rem]";
+  "grid grid-cols-[minmax(0,1fr)_3.5rem_3.5rem] items-center gap-x-4 @2xl:gap-x-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_3.5rem_4.5rem_7.5rem_7.5rem_3.5rem_5rem]";
 const bad = (r) => (r.n ? Math.min(1, (r.flagged + r.blocked) / r.n) : 0);
 const percent = (s) => (s && s < 0.01 ? "<1%" : `${Math.round(s * 100)}%`);
 </script>

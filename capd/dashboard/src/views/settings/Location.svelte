@@ -6,6 +6,7 @@ import {
   Row,
   Select,
 } from "../../components/cap/index.js";
+import { toast } from "../../components/ui/toast.svelte.js";
 import { api } from "../../lib/api.js";
 import {
   app,
@@ -63,6 +64,13 @@ const IP_MAP_OPTIONS = [
 
 const WORLD_MAP_LABELS = Object.fromEntries(WORLD_MAP_OPTIONS);
 const IP_MAP_LABELS = Object.fromEntries(IP_MAP_OPTIONS);
+const ENV_NAMES = {
+  worldMapMode: "CAP_WORLD_MAP_MODE",
+  worldMapAttribution: "CAP_WORLD_MAP_ATTRIBUTION",
+  ipMapMode: "CAP_IP_MAP_MODE",
+  ipMapStyleUrl: "CAP_IP_MAP_STYLE_URL",
+  ipMapTiandituTk: "CAP_IP_MAP_TIANDITU_TK",
+};
 
 const initial = {
   ipHeader: app.settings.headers?.ipHeader || "",
@@ -86,6 +94,12 @@ let mapForm = $state({
   ipMapTiandituTk: "",
   clearTiandituTk: false,
 });
+
+const locked = $derived(new Set(mapSaved.mapLockedByEnv ?? []));
+const envNote = (field) =>
+  locked.has(field)
+    ? `Locked by ${ENV_NAMES[field]} in this server's environment.`
+    : "";
 
 const applyServer = (s, sent = null) => {
   if (!s || s.error) return;
@@ -136,13 +150,24 @@ const cleanMap = $derived({
   ipMapTiandituTk: mapForm.ipMapTiandituTk.trim(),
   clearTiandituTk: mapForm.clearTiandituTk,
 });
+const styleUrlDirty = $derived(
+  !locked.has("ipMapStyleUrl") &&
+    cleanMap.ipMapMode === "custom" &&
+    cleanMap.ipMapStyleUrl !== mapSaved.ipMapStyleUrl,
+);
+const tiandituTkDirty = $derived(
+  !locked.has("ipMapTiandituTk") &&
+    (!!cleanMap.ipMapTiandituTk ||
+      (cleanMap.clearTiandituTk && mapSaved.hasTiandituTk)),
+);
 const mapDirty = $derived(
-  cleanMap.worldMapMode !== mapSaved.worldMapMode ||
-    cleanMap.worldMapAttribution !== mapSaved.worldMapAttribution ||
-    cleanMap.ipMapMode !== mapSaved.ipMapMode ||
-    cleanMap.ipMapStyleUrl !== mapSaved.ipMapStyleUrl ||
-    !!cleanMap.ipMapTiandituTk ||
-    (cleanMap.clearTiandituTk && mapSaved.hasTiandituTk),
+  (!locked.has("worldMapMode") &&
+    cleanMap.worldMapMode !== mapSaved.worldMapMode) ||
+    (!locked.has("worldMapAttribution") &&
+      cleanMap.worldMapAttribution !== mapSaved.worldMapAttribution) ||
+    (!locked.has("ipMapMode") && cleanMap.ipMapMode !== mapSaved.ipMapMode) ||
+    styleUrlDirty ||
+    tiandituTkDirty,
 );
 
 const dirty = $derived(headersDirty || mapDirty);
@@ -168,7 +193,8 @@ const changes = $derived([
       from: saved[key] || "None",
       to: clean[key] || "None",
     })),
-  ...(cleanMap.worldMapMode !== mapSaved.worldMapMode
+  ...(!locked.has("worldMapMode") &&
+  cleanMap.worldMapMode !== mapSaved.worldMapMode
     ? [
         {
           key: "worldMapMode",
@@ -180,18 +206,20 @@ const changes = $derived([
         },
       ]
     : []),
-  ...(cleanMap.worldMapAttribution !== mapSaved.worldMapAttribution
+  ...(!locked.has("worldMapAttribution") &&
+  cleanMap.worldMapAttribution !== mapSaved.worldMapAttribution
     ? [
         {
           key: "worldMapAttribution",
           label: "Map attribution",
           target: "world-map-attribution",
+          folded: "world-map-mode",
           from: mapSaved.worldMapAttribution || "None",
           to: cleanMap.worldMapAttribution || "None",
         },
       ]
     : []),
-  ...(cleanMap.ipMapMode !== mapSaved.ipMapMode
+  ...(!locked.has("ipMapMode") && cleanMap.ipMapMode !== mapSaved.ipMapMode
     ? [
         {
           key: "ipMapMode",
@@ -202,24 +230,25 @@ const changes = $derived([
         },
       ]
     : []),
-  ...(cleanMap.ipMapStyleUrl !== mapSaved.ipMapStyleUrl
+  ...(styleUrlDirty
     ? [
         {
           key: "ipMapStyleUrl",
           label: "Custom map style URL",
           target: "ip-map-style-url",
+          folded: "ip-map-mode",
           from: mapSaved.ipMapStyleUrl || "None",
           to: cleanMap.ipMapStyleUrl || "None",
         },
       ]
     : []),
-  ...(cleanMap.ipMapTiandituTk ||
-  (cleanMap.clearTiandituTk && mapSaved.hasTiandituTk)
+  ...(tiandituTkDirty
     ? [
         {
           key: "ipMapTiandituTk",
           label: "Tianditu API key",
           target: "ip-map-tianditu-tk",
+          folded: "ip-map-mode",
           from: mapSaved.hasTiandituTk ? "Saved" : "None",
           to: cleanMap.clearTiandituTk ? "Cleared" : "Updated",
         },
@@ -259,30 +288,29 @@ const save = async () => {
     return false;
   }
   if (mapDirty) {
-    if (
-      cleanMap.ipMapStyleUrl &&
-      !/^https:\/\/[^\s@]+$/.test(cleanMap.ipMapStyleUrl)
-    ) {
-      error = "Custom map style URL must start with https://.";
-      document.getElementById("ip-map-style-url")?.focus();
-      return false;
-    }
-    if (cleanMap.ipMapMode === "custom" && !cleanMap.ipMapStyleUrl) {
-      error = "Enter an https:// MapLibre style URL for custom IP map mode.";
-      document.getElementById("ip-map-style-url")?.focus();
-      return false;
+    if (cleanMap.ipMapMode === "custom") {
+      if (!cleanMap.ipMapStyleUrl) {
+        error = "Enter an https:// MapLibre style URL for custom IP map mode.";
+        document.getElementById("ip-map-style-url")?.focus();
+        return false;
+      }
+      if (!/^https:\/\/[^\s@]+$/.test(cleanMap.ipMapStyleUrl)) {
+        error = "Custom map style URL must start with https://.";
+        document.getElementById("ip-map-style-url")?.focus();
+        return false;
+      }
     }
     const willHaveTk =
       !!cleanMap.ipMapTiandituTk ||
       (mapSaved.hasTiandituTk && !cleanMap.clearTiandituTk);
     if (cleanMap.ipMapMode === "tianditu" && !willHaveTk) {
-      error =
-        "Enter a Tianditu API key (tk) before switching to Tianditu mode.";
+      error = "Enter a Tianditu API key (tk) to use Tianditu mode.";
       document.getElementById("ip-map-tianditu-tk")?.focus();
       return false;
     }
   }
 
+  let headersSaved = false;
   if (headersDirty) {
     const sent = { ...clean };
     const res = await api("PUT", "/settings/headers", sent);
@@ -291,27 +319,42 @@ const save = async () => {
       return false;
     }
     saved = sent;
+    headersSaved = true;
   }
 
   if (mapDirty) {
-    const patch = {
-      worldMapMode: cleanMap.worldMapMode,
-      worldMapAttribution: cleanMap.worldMapAttribution,
-      ipMapMode: cleanMap.ipMapMode,
-      ipMapStyleUrl: cleanMap.ipMapStyleUrl,
-    };
-    if (cleanMap.clearTiandituTk) patch.ipMapTiandituTk = "";
-    else if (cleanMap.ipMapTiandituTk)
-      patch.ipMapTiandituTk = cleanMap.ipMapTiandituTk;
+    const customUrlChanged =
+      cleanMap.ipMapMode === "custom" &&
+      (mapSaved.ipMapMode !== "custom" ||
+        cleanMap.ipMapStyleUrl !== mapSaved.ipMapStyleUrl);
+    const patch = {};
+    if (!locked.has("worldMapMode")) patch.worldMapMode = cleanMap.worldMapMode;
+    if (!locked.has("worldMapAttribution"))
+      patch.worldMapAttribution = cleanMap.worldMapAttribution;
+    if (!locked.has("ipMapMode")) patch.ipMapMode = cleanMap.ipMapMode;
+    if (!locked.has("ipMapStyleUrl") && cleanMap.ipMapMode === "custom")
+      patch.ipMapStyleUrl = cleanMap.ipMapStyleUrl;
+    if (!locked.has("ipMapTiandituTk")) {
+      if (cleanMap.clearTiandituTk) patch.ipMapTiandituTk = "";
+      else if (cleanMap.ipMapTiandituTk)
+        patch.ipMapTiandituTk = cleanMap.ipMapTiandituTk;
+    }
 
     const sent = JSON.stringify(mapForm);
     const res = await api("PUT", "/settings/server", patch);
     if (!res?.success) {
+      if (headersSaved) await refreshSettings();
       error = res?.error || "Couldn't save map settings";
       return false;
     }
     if (res.settings) remember("/settings/server", res.settings);
     applyServer(res.settings, sent);
+    if (customUrlChanged) {
+      toast.success("Reload the page to apply the updated map policy", {
+        lifetime: 12_000,
+        action: { label: "Reload page", run: () => location.reload() },
+      });
+    }
   }
 
   await refreshSettings();
@@ -352,26 +395,28 @@ const save = async () => {
   <Row
     label="World map"
     for="world-map-mode"
-    help="Show the world map on Overview, Events and Share pages. Place a custom TopoJSON at DATA_DIR/world-map.json to override the bundled map."
+    help={envNote("worldMapMode") || "Show the world map on Overview, Events and Share pages. Place a custom TopoJSON at DATA_DIR/world-map.json to override the bundled map."}
   >
     <Select
       id="world-map-mode"
       class="w-full @2xl/row:max-w-sm"
       options={WORLD_MAP_OPTIONS}
+      disabled={locked.has("worldMapMode")}
       bind:value={mapForm.worldMapMode}
     />
     {#snippet below()}
-      <Unfold open={mapForm.worldMapMode === "on"} class="flex w-full flex-col gap-4 @2xl/row:ms-auto @2xl/row:max-w-sm">
+      <Unfold open={mapForm.worldMapMode === "on" || mapForm.ipMapMode === "offline"} class="flex w-full flex-col gap-4 @2xl/row:ms-auto @2xl/row:max-w-sm">
         <Field
           label="Map attribution"
           for="world-map-attribution"
           optional
-          help="Shown unobtrusively in the map corner (for example, a map review number such as 审图号：GS(2024)0650号)."
+          help={envNote("worldMapAttribution") || "Shown unobtrusively in the map corner (for example, a map review number such as 审图号：GS(2024)0650号)."}
         >
           <Input
             id="world-map-attribution"
             maxlength={200}
             placeholder="审图号：GS(2024)0650号"
+            disabled={locked.has("worldMapAttribution")}
             bind:value={mapForm.worldMapAttribution}
           />
         </Field>
@@ -382,12 +427,13 @@ const save = async () => {
   <Row
     label="IP location map"
     for="ip-map-mode"
-    help="Map shown in the event drawer when coordinates are available. Offline mode makes no external requests."
+    help={envNote("ipMapMode") || "Map shown in the event drawer when coordinates are available. Offline mode makes no external requests."}
   >
     <Select
       id="ip-map-mode"
       class="w-full @2xl/row:max-w-sm"
       options={IP_MAP_OPTIONS}
+      disabled={locked.has("ipMapMode")}
       bind:value={mapForm.ipMapMode}
     />
     {#snippet below()}
@@ -395,7 +441,7 @@ const save = async () => {
         <Field
           label="Tianditu API key (tk)"
           for="ip-map-tianditu-tk"
-          help="Proxied server-side through capd so your token is never exposed to browsers."
+          help={envNote("ipMapTiandituTk") || "Proxied server-side through capd so your token is never exposed to browsers."}
         >
           <div class="flex items-center gap-2">
             <Input
@@ -403,35 +449,59 @@ const save = async () => {
               type="password"
               autocomplete="off"
               maxlength={128}
+              disabled={locked.has("ipMapTiandituTk")}
               placeholder={mapSaved.hasTiandituTk && !mapForm.clearTiandituTk ? "Saved (leave blank to keep)" : "Enter your Tianditu tk"}
               bind:value={mapForm.ipMapTiandituTk}
               oninput={() => {
                 if (mapForm.ipMapTiandituTk) mapForm.clearTiandituTk = false;
               }}
             />
-            {#if mapSaved.hasTiandituTk && !mapForm.clearTiandituTk && !mapForm.ipMapTiandituTk}
-              <Button
-                size="sm"
-                variant="ghost"
-                onclick={() => {
-                  mapForm.clearTiandituTk = true;
-                }}
-              >Clear</Button>
+            {#if !locked.has("ipMapTiandituTk") && mapSaved.hasTiandituTk && !mapForm.ipMapTiandituTk}
+              {#if mapForm.clearTiandituTk}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onclick={() => {
+                    mapForm.clearTiandituTk = false;
+                  }}
+                >Keep saved</Button>
+              {:else}
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onclick={() => {
+                    mapForm.clearTiandituTk = true;
+                  }}
+                >Clear</Button>
+              {/if}
             {/if}
           </div>
         </Field>
+      </Unfold>
+      <Unfold open={mapForm.ipMapMode !== "tianditu" && mapSaved.hasTiandituTk && !locked.has("ipMapTiandituTk")} class="flex w-full flex-col gap-2 @2xl/row:ms-auto @2xl/row:max-w-sm">
+        <div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span>{mapForm.clearTiandituTk ? "Saved Tianditu API key will be removed on save." : "A Tianditu API key is still saved on this server."}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            onclick={() => {
+              mapForm.clearTiandituTk = !mapForm.clearTiandituTk;
+            }}
+          >{mapForm.clearTiandituTk ? "Keep saved" : "Clear key"}</Button>
+        </div>
       </Unfold>
       <Unfold open={mapForm.ipMapMode === "custom"} class="flex w-full flex-col gap-4 @2xl/row:ms-auto @2xl/row:max-w-sm">
         <Field
           label="Custom MapLibre style URL"
           for="ip-map-style-url"
-          help="Must use https://. Reload the page after saving so Content-Security-Policy allows the style's origin."
+          help={envNote("ipMapStyleUrl") || "Must use https://. Reload the page after saving so Content-Security-Policy allows the style's origin."}
         >
           <Input
             id="ip-map-style-url"
             type="url"
             inputmode="url"
             maxlength={2048}
+            disabled={locked.has("ipMapStyleUrl")}
             placeholder="https://maps.example.com/style.json"
             bind:value={mapForm.ipMapStyleUrl}
           />

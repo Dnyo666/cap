@@ -82,6 +82,7 @@ import { openSecret, sealSecret } from "./secret-box.js";
 import { hashSecret, isCurrentHash } from "./secret-hash.js";
 import {
   getServerSettings,
+  getStoredServerSettings,
   publicServerSettings,
   saveServerSettings,
   validCustomStyleUrl,
@@ -1324,6 +1325,7 @@ export const server = new Elysia({
     "/settings/server",
     async ({ body, set }) => {
       const before = getServerSettings();
+      const storedBefore = getStoredServerSettings();
       if (
         body.ipMapStyleUrl !== undefined &&
         validCustomStyleUrl(body.ipMapStyleUrl) === null
@@ -1362,7 +1364,7 @@ export const server = new Elysia({
           error: e.message,
         }));
         if (!res.success) {
-          await saveServerSettings(before);
+          await saveServerSettings(storedBefore);
           set.status = 400;
           return {
             success: false,

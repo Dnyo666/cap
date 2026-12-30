@@ -19,7 +19,15 @@ export const INSTANCE_LOG = "audit:instance";
 export const keyLog = (sk) => `audit:key:${sk}`;
 export const projectLog = (pid) => `audit:project:${pid}`;
 
-const SECRET = /secret|token|password|passphrase|authorization|cookie|apikey/i;
+const SECRET =
+  /secret|token|password|passphrase|authorization|cookie|apikey|tianditu|tk$/i;
+const MAP_SETTING_KEYS = new Set([
+  "worldMapMode",
+  "worldMapAttribution",
+  "ipMapMode",
+  "ipMapStyleUrl",
+  "ipMapTiandituTk",
+]);
 const quoted = (v) => `"${String(v).slice(0, 80)}"`;
 const plural = (n, one, many) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
@@ -487,7 +495,15 @@ const CHANGES = {
     (c) => `deleted the API key ${quoted(c.apiKeyName || c.params.id)}`,
   ],
   "PUT /settings/headers": ["settings", () => "changed the location headers"],
-  "PUT /settings/server": ["settings", () => "changed the network settings"],
+  "PUT /settings/server": [
+    "settings",
+    (c) => {
+      const keys = Object.keys(c.body ?? {});
+      return keys.length && keys.every((k) => MAP_SETTING_KEYS.has(k))
+        ? "changed the map settings"
+        : "changed the network settings";
+    },
+  ],
   "PUT /settings/proxy-auth": [
     "access",
     () => "changed the sign-in proxy settings",

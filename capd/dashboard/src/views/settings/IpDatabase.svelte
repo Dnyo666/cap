@@ -130,7 +130,7 @@ const remove = async () => {
   const ok = await confirm({
     title: "Delete the location database?",
     message:
-      "Country and network lookups stop unless your proxy sends location headers.",
+      "Country / region and network lookups stop unless your proxy sends location headers.",
     confirmText: "Delete database",
     danger: true,
   });

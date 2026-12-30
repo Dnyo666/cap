@@ -25,6 +25,6 @@ The first two settings are under **Instance settings > Data and storage**. In ma
 
 capd also asks `updates.trycap.dev` for new versions once a day and sends anonymous usage counts and scrubbed crash reports with it. No visitor data is included, and you can [turn it off](./capd/options.md#update-checks).
 
-When you open an event in the dashboard, the visitor's area map renders **locally and offline** from capd's built-in vector basemap with zero third-party tile requests. You can also [turn the map off or configure Tianditu / a self-hosted map server](./capd/options.md#event-map).
+When you open an event in the dashboard, both the world choropleth map and the visitor's area map render **locally and offline** from capd's built-in compliant vector basemap with zero third-party tile requests. Region names and flag assets are governed by a single allowlisted source of truth (`Countries / Regions`), and you can also [turn maps off, override the basemap via `DATA_DIR/world-map.json`, or configure Tianditu / a self-hosted map server](./capd/options.md#maps).
 
 <Compliance />

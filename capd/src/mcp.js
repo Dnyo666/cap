@@ -633,7 +633,7 @@ export const CATALOG = {
   ],
   "GET /server/settings/server": [
     "get_server_settings",
-    "Read the signed AI agent hostnames, whether webhooks may reach private addresses, the DuckDB limits, where the temporary email list comes from and which map events show.",
+    "Read the signed AI agent hostnames, whether webhooks may reach private addresses, the DuckDB limits, where the temporary email list comes from, and the world map and offline/configurable IP map settings.",
   ],
   "GET /server/settings/proxy-auth": [
     "get_proxy_sign_in",

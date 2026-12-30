@@ -84,7 +84,7 @@ export const REASONS = {
   account_many_success_networks: "Logged in from many networks",
   site_under_attack: "Site-wide login failures",
   site_stuffing: "Logins for unknown accounts",
-  dormant_new_country: "Inactive account, new country",
+  dormant_new_country: "Inactive account, new country / region",
   dormant_new_network: "Inactive account on a new network",
   unfamiliar_login: "New network provider and place or device for the account",
   high_takeover_risk: "High takeover score",
@@ -121,7 +121,7 @@ export const REASONS = {
 
 export const SIGNAL_LABELS = {
   new_device: "New device",
-  new_country: "New country",
+  new_country: "New country / region",
   new_isp: "New network",
   new_os: "New operating system",
   new_language: "New language",

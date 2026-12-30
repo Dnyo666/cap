@@ -40,11 +40,17 @@ const NE_LAYERS = [
   "ne_10m_admin_0_disputed_areas",
 ];
 
+const DOWNLOAD_TIMEOUT_MS = 60_000;
+
+function defaultCacheDir() {
+  const home = os.homedir?.();
+  if (home) return path.join(home, ".cache", "capd-natural-earth");
+  return path.join(REPO_ROOT, ".cache", "natural-earth");
+}
+
 function parseArgs(argv) {
   const args = {
-    cacheDir:
-      process.env.NE_CACHE_DIR ||
-      path.join(os.tmpdir(), "capd-natural-earth-cache"),
+    cacheDir: process.env.NE_CACHE_DIR || defaultCacheDir(),
     out: DEFAULT_OUT,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -74,7 +80,7 @@ function loadMapshaper() {
 }
 
 async function ensureLayers(cacheDir) {
-  fs.mkdirSync(cacheDir, { recursive: true });
+  fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
   const paths = {};
   for (const layer of NE_LAYERS) {
     const dir = path.join(cacheDir, layer);
@@ -84,11 +90,22 @@ async function ensureLayers(cacheDir) {
       if (!fs.existsSync(zipPath)) {
         const url = `${NE_BASE_URL}/${layer}.zip`;
         console.log(`Downloading ${url}...`);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error(`Failed to download ${url}: HTTP ${res.status}`);
-        fs.writeFileSync(zipPath, Buffer.from(await res.arrayBuffer()));
+        const res = await fetch(url, {
+          redirect: "follow",
+          signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+        });
+        if (!res.ok)
+          throw new Error(`Failed to download ${url}: HTTP ${res.status}`);
+        const tmpZip = `${zipPath}.${process.pid}.tmp`;
+        try {
+          fs.writeFileSync(tmpZip, Buffer.from(await res.arrayBuffer()));
+          fs.renameSync(tmpZip, zipPath);
+        } catch (err) {
+          fs.rmSync(tmpZip, { force: true });
+          throw err;
+        }
       }
-      fs.mkdirSync(dir, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       if (process.platform === "win32") {
         execFileSync(
           "powershell",
@@ -103,9 +120,20 @@ async function ensureLayers(cacheDir) {
         execFileSync("unzip", ["-qo", zipPath, "-d", dir], { stdio: "inherit" });
       }
     }
-    paths[layer] = shp;
+    paths[layer] = { dir, name: layer };
   }
   return paths;
+}
+
+function readShapefileInputs({ dir, name }) {
+  const inputs = {};
+  for (const ext of [".shp", ".dbf", ".shx", ".prj", ".cpg"]) {
+    const file = path.join(dir, `${name}${ext}`);
+    if (fs.existsSync(file)) inputs[`${name}${ext}`] = fs.readFileSync(file);
+  }
+  if (!inputs[`${name}.shp`])
+    throw new Error(`Missing shapefile ${path.join(dir, `${name}.shp`)}`);
+  return inputs;
 }
 
 // Explicit mapping for Natural Earth features that lack ISO_N3 or belong to a
@@ -341,7 +369,8 @@ async function build() {
   // 1. Load Natural Earth 10m China POV countries + normalize ISO numeric IDs
   console.log("Loading Natural Earth 10m China POV layers...");
   const chnOut = await mapshaper.applyCommands(
-    `-i "${layers.ne_10m_admin_0_countries_chn}" -o format=geojson chn.json`,
+    "-i ne_10m_admin_0_countries_chn.shp -o format=geojson chn.json",
+    readShapefileInputs(layers.ne_10m_admin_0_countries_chn),
   );
   const chnFc = JSON.parse(chnOut["chn.json"].toString("utf8"));
 
@@ -353,7 +382,8 @@ async function build() {
 
   // 2. Extract Gaza Strip from Natural Earth disputed areas
   const dispOut = await mapshaper.applyCommands(
-    `-i "${layers.ne_10m_admin_0_disputed_areas}" -filter 'BRK_NAME == "Gaza"' -each 'id = "275"; name = "Palestine"' -filter-fields id,name -o format=geojson gaza.json`,
+    `-i ne_10m_admin_0_disputed_areas.shp -filter 'BRK_NAME == "Gaza"' -each 'id = "275"; name = "Palestine"' -filter-fields id,name -o format=geojson gaza.json`,
+    readShapefileInputs(layers.ne_10m_admin_0_disputed_areas),
   );
   const gazaJson = dispOut["gaza.json"].toString("utf8");
 
@@ -474,7 +504,10 @@ async function build() {
   // 4. Build South China Sea Nine-/Ten-Dash Line (objects.lines) from Natural Earth
   //    maritime_indicator_chn + 10th dash east of Taiwan.
   const marOut = await mapshaper.applyCommands(
-    `-i "${layers.ne_10m_admin_0_boundary_lines_maritime_indicator_chn}" -o format=geojson mar.json`,
+    "-i ne_10m_admin_0_boundary_lines_maritime_indicator_chn.shp -o format=geojson mar.json",
+    readShapefileInputs(
+      layers.ne_10m_admin_0_boundary_lines_maritime_indicator_chn,
+    ),
   );
   const marFc = JSON.parse(marOut["mar.json"].toString("utf8"));
   const dashSegments = [];

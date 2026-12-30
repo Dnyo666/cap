@@ -110,6 +110,12 @@ const ipMapMode = $derived(
     : (mapSettings.ipMapMode ?? "offline"),
 );
 
+$effect(() => {
+  ipMapMode;
+  mapSettings.ipMapStyleUrl;
+  mapFailed = null;
+});
+
 let blockedIps = $state(null);
 let blockedFor = null;
 let blockWrites = 0;

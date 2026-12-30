@@ -23,6 +23,7 @@ import {
   REGION_NAMES,
   REGION_PARENT,
   REGION_SUBLABEL,
+  regionGroup,
   regionName,
 } from "../src/geo-names.js";
 
@@ -84,8 +85,22 @@ describe("geo-names compliance & naming rules", () => {
     expect(parentRegion("tw")).toBe("CN");
     expect(parentRegion("XK")).toBe("RS");
     expect(parentRegion("CN")).toBe("CN");
+    expect(parentRegion("cn")).toBe("CN");
     expect(parentRegion("US")).toBe("US");
+    expect(parentRegion("us")).toBe("US");
     expect(parentRegion("PS")).toBe("PS");
+    expect(parentRegion("")).toBe("");
+    expect(parentRegion(null)).toBe("");
+
+    expect(regionGroup("CN")).toEqual(["CN", "TW", "HK", "MO"]);
+    expect(regionGroup("cn")).toEqual(["CN", "TW", "HK", "MO"]);
+    expect(regionGroup("RS")).toEqual(["RS", "XK"]);
+    expect(regionGroup("rs")).toEqual(["RS", "XK"]);
+    expect(regionGroup("TW")).toEqual(["TW"]);
+    expect(regionGroup("US")).toEqual(["US"]);
+    expect(regionGroup("us")).toEqual(["US"]);
+    expect(regionGroup("")).toEqual([]);
+    expect(regionGroup(null)).toEqual([]);
   });
 
   test("resolves aliases, canonical names, diacritic-folded names, and 2-letter codes", () => {

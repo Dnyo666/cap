@@ -103,7 +103,15 @@ const SECTIONS = [
       ],
       [
         "Location database",
-        "country geoip asn network maxmind geolite ipinfo db-ip ip database",
+        "country region geoip asn network maxmind geolite ipinfo db-ip ip database",
+      ],
+      [
+        "World map",
+        "world map geography attribution map review gs topojson compliance",
+      ],
+      [
+        "IP location map",
+        "ip map event drawer offline tianditu maplibre style url",
       ],
     ],
   },

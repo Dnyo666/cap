@@ -50,8 +50,8 @@ const total = $derived(
     <h2 class="px-3 pb-1 text-sm font-medium sm:px-5">Countries / Regions</h2>
   </div>
 
-  <div class="flex flex-1 flex-col gap-4 rounded-lg bg-background p-3 lg:grid lg:min-h-72 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-center lg:gap-8 lg:p-5">
-    {@render figure(rows)}
+  <div class="flex flex-1 flex-col gap-4 rounded-lg bg-background p-3 {figure ? 'lg:grid lg:min-h-72 lg:grid-cols-[minmax(0,1fr)_minmax(18rem,22rem)] lg:items-center lg:gap-8' : ''} lg:p-5">
+    {#if figure}{@render figure(rows)}{/if}
     <Ready data={rows} sample={SAMPLE}>
       {#snippet children(list)}
         {@render header()}

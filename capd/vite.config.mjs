@@ -179,6 +179,7 @@ export default defineConfig({
     proxy: {
       "/server": { target: "http://localhost:3000", ws: true },
       "/public": "http://localhost:3000",
+      "/ipmap": "http://localhost:3000",
       "/logout": "http://localhost:3000",
       "/auth": "http://localhost:3000",
       "/share/": "http://localhost:3000",

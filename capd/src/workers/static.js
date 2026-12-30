@@ -6,6 +6,12 @@ import { customMapConnectOrigin } from "../server-settings.js";
 const WIDGET_CDN = "https://cdn.jsdelivr.net/npm/@cap.js/";
 const PAKO = "https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako_inflate.min.js";
 
+const safeJson = (value) =>
+  JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
+
 export const pagePolicy = (nonce) => {
   const customMapOrigin = customMapConnectOrigin();
   return [
@@ -48,7 +54,8 @@ export const servePage = async (
     .replaceAll("<script", `<script nonce="${nonce}"`)
     .replace(
       "<head>",
-      `<head>${base ? `<base href="${base}">` : ""}<script nonce="${nonce}">window.CAP_SCRIPT_NONCE=${JSON.stringify(nonce)}${page ? `;window.CAP_PAGE=${JSON.stringify(page).replaceAll("<", "\\u003c")}` : ""}</script>${page?.preload ? `<link rel="preload" as="image" href="${page.preload}" fetchpriority="high">` : ""}`,
+      () =>
+        `<head>${base ? `<base href="${base}">` : ""}<script nonce="${nonce}">window.CAP_SCRIPT_NONCE=${JSON.stringify(nonce)}${page ? `;window.CAP_PAGE=${safeJson(page)}` : ""}</script>${page?.preload ? `<link rel="preload" as="image" href="${page.preload}" fetchpriority="high">` : ""}`,
     );
 };
 

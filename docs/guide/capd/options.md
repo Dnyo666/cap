@@ -43,11 +43,11 @@ With the compose files, put these in `.env` next to `docker-compose.yml` and run
 | `SERVER_HOSTNAME` | `0.0.0.0` | Address capd listens on. |
 | `DATA_DIR` | `/usr/src/app/data` in Docker | Folder for the DuckDB file, IP databases, and optional `world-map.json` map override. |
 | `CAP_SETTINGS_FILE` | Empty | Path to a [settings file](#settings-file) that capd applies on every start. |
-| `CAP_WORLD_MAP_MODE` | `on` | `on` or `off` to show or hide the choropleth world map across Overview, Events and Share pages. |
-| `CAP_WORLD_MAP_ATTRIBUTION` | Empty | Optional attribution text shown in the map corner (for example, a map review number). |
-| `CAP_IP_MAP_MODE` | `offline` | Map used in the event drawer: `offline` (local vector map, zero external requests), `off`, `tianditu` (server-side proxy), or `custom`. |
-| `CAP_IP_MAP_STYLE_URL` | Empty | `https://` MapLibre style URL when `CAP_IP_MAP_MODE=custom`. Its origin is added to `connect-src` in CSP. |
-| `CAP_IP_MAP_TIANDITU_TK` | Empty | Tianditu (天地图) API key when `CAP_IP_MAP_MODE=tianditu`. Kept server-side and never sent to browsers. |
+| `CAP_WORLD_MAP_MODE` | `on` | `on` or `off` to show or hide the choropleth world map across Overview, Events and Share pages. When set via environment variable, the dashboard locks the control as read-only (`mapLockedByEnv`). |
+| `CAP_WORLD_MAP_ATTRIBUTION` | Empty | Optional attribution text shown in the map corner (for example, a map review number, up to 200 characters). |
+| `CAP_IP_MAP_MODE` | `offline` | Map used in the event drawer: `offline` (local vector map, zero external requests), `off`, `tianditu` (authenticated server-side proxy), or `custom`. |
+| `CAP_IP_MAP_STYLE_URL` | Empty | Strict `https://` MapLibre style URL (validated hostname/port, no credentials) when `CAP_IP_MAP_MODE=custom`. Its origin is added to `connect-src` in CSP. |
+| `CAP_IP_MAP_TIANDITU_TK` | Empty | Tianditu (天地图) API key when `CAP_IP_MAP_MODE=tianditu`. Kept server-side (encrypted at rest when saved in the dashboard) and never sent to browsers. |
 | `CAP_UPDATE_CHECK` | On | `0`, `false`, `off` or `no` turns off [update checks](#update-checks) and crash reports. |
 | `CAP_ERROR_REPORTS` | On | `0`, `false`, `off` or `no` turns off crash reports and leaves update checks on. |
 
@@ -245,6 +245,10 @@ mkdir -p ./cap-data && sudo chown 1000:1000 ./cap-data
 
 Both the choropleth world map and the event-drawer IP location map work **completely offline by default** without calling external tile servers. Configure map behavior under **Instance settings > Visitor location**, via `CAP_SETTINGS_FILE` (`settings.server`), or with the `CAP_WORLD_MAP_*` and `CAP_IP_MAP_*` environment variables.
 
+When any `CAP_WORLD_MAP_*` or `CAP_IP_MAP_*` environment variable is set, it takes precedence over database settings and the dashboard displays those controls as environment-locked (`mapLockedByEnv`) so operators immediately see why a field cannot be overridden from the UI.
+
+Setting `worldMapMode` to `off` injects the map configuration into the initial HTML (`window.CAP_PAGE.map`), preventing any flash of map UI or background basemap fetches on Overview, Events, or Share pages, and automatically collapses the surrounding layout to full-width region tables.
+
 ### Custom World Map Override (`DATA_DIR/world-map.json`)
 
 For strict regulatory deployments that require an operator-supplied official standard map (such as a Tianditu `GS(2024)0650号` base map converted to TopoJSON), place your TopoJSON file at:
@@ -253,16 +257,26 @@ For strict regulatory deployments that require an operator-supplied official sta
 $DATA_DIR/world-map.json
 ```
 
-When present, capd automatically serves `$DATA_DIR/world-map.json` in place of the bundled `public/assets/countries-110m.json` for both the dashboard and public share pages. Pair it with **Map attribution** (`CAP_WORLD_MAP_ATTRIBUTION`) to display the required review number (e.g. `审图号：GS(2024)0650号`).
+When present on Bun/Docker deployments, capd automatically validates the file (must be a regular file ≤ 20 MiB containing a valid JSON object) and serves `$DATA_DIR/world-map.json` in place of the bundled `public/assets/countries-110m.json` for both the dashboard and public share pages, complete with weak `ETag` / `304 Not Modified` revalidation and a 5-minute cache window so updates take effect promptly without restarting. Pair it with **Map attribution** (`CAP_WORLD_MAP_ATTRIBUTION`) to display the required review number (e.g. `审图号：GS(2024)0650号`). On Cloudflare Workers, there is no local filesystem `DATA_DIR`, so Workers always serves the statically bundled `countries-110m.json`.
 
 The TopoJSON must expose `objects.countries` with 3-digit zero-padded ISO 3166-1 numeric feature IDs (for example `"156"` for China) and may optionally include `objects.lines` (`LineString` / `MultiLineString`) for maritime boundary overlays.
 
-### IP Location Map Modes
+To regenerate or verify the bundled basemap from reproducible Public Domain Natural Earth sources, run:
+
+```bash
+node scripts/build-world-map.mjs
+cd capd && bun test test/world-map.test.js test/geo-names.test.js test/map-settings.test.js test/frontend-map-ui.test.js
+```
+
+### IP Location Map Modes & Proxy Security
 
 - **`offline` (default):** Renders a local Canvas vector map around the event coordinates reusing the compliant world TopoJSON. Makes zero external network requests.
 - **`off`:** Hides the event-drawer map completely.
-- **`tianditu`:** Renders Tianditu (`vec_w` + `cva_w`) raster tiles through capd's authenticated same-origin proxy (`/ipmap/tianditu/:layer/:z/:x/:y`). Your `tk` never leaves the server and `Referrer-Policy: same-origin` stays intact.
-- **`custom`:** Loads your own `https://` MapLibre style JSON URL (`ipMapStyleUrl`) and automatically adds its origin to the page's Content-Security-Policy `connect-src`.
+- **`tianditu`:** Renders Tianditu (`vec_w` + `cva_w`) raster tiles through capd's authenticated same-origin proxy (`/ipmap/tianditu/:layer/:z/:x/:y`).
+  - **Key protection:** Keys saved via the dashboard are sealed at rest with AES-256-GCM using the key derived from `ADMIN_KEY` (and rotated automatically with `ADMIN_KEY_PREVIOUS`), redacted from audit logs, and never returned to browsers or persisted from environment overrides.
+  - **Access & quota controls:** The proxy accepts **dashboard sessions only** (rejecting scoped API keys and OAuth MCP tokens), shards requests deterministically across `t0`–`t7.tianditu.gov.cn`, enforces a per-IP rate limit (120 requests / 10 s), and caches tiles in a bounded in-memory LRU (up to 256 tiles / 16 MiB, 10-minute TTL).
+  - **Response hardening:** Upstream fetches disable redirects (`redirect: "error"`), cap response bodies at 1 MiB, verify raster MIME types and magic bytes (PNG/JPEG/WebP), attach `Content-Security-Policy: default-src 'none'; sandbox`, and return `502` with `Cache-Control: no-store` on malformed upstream replies.
+- **`custom`:** Loads your own `https://` MapLibre style JSON URL (`ipMapStyleUrl`). Hostnames and ports are strictly validated before the origin is added to the page's Content-Security-Policy `connect-src`.
 
 ## Health checks
 

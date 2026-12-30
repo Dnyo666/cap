@@ -253,15 +253,18 @@ describe("server env fallback", () => {
     }
     for (const ipMapStyleUrl of [
       "https://a;script-src/style.json",
+      "https://a,default-src/style.json",
+      "https://*/style.json",
       "https://user@a.example/style.json",
       "javascript:alert(1)",
       "http://maps.example.com/style.json",
+      "https://maps.example.com:0/style.json",
       "https://maps.example.com:99999/style.json",
       "https://1.2.3.999/style.json",
     ])
-      expect((await setMap({ ipMapMode: "custom", ipMapStyleUrl })).success).not.toBe(
-        true,
-      );
+      expect(
+        (await setMap({ ipMapMode: "custom", ipMapStyleUrl })).success,
+      ).not.toBe(true);
     expect(await server.call("GET", "/server/settings/server")).toMatchObject({
       ipMapMode: "offline",
       ipMapStyleUrl: "",

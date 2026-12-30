@@ -77,7 +77,7 @@ export const sharePage = async (set, { base, title, meta, indexed, data }) => {
     `<title>${encode(title)}</title>`,
     ...(indexed ? [] : ['<meta name="robots" content="noindex" />']),
     ...tags,
-    `<script type="application/json" id="share-data">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`,
+    `<script type="application/json" id="share-data">${JSON.stringify(data).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029")}</script>`,
   ].join("\n    ");
   return html
     .replace(REPLACED, "")

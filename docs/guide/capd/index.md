@@ -28,7 +28,7 @@ These settings go in `.env`, and the rest are in the dashboard or in [Configurat
 
 - `ADMIN_KEY` is the dashboard password. It needs at least 12 characters, and capd warns when it's shorter than 32. If your own key contains spaces, `#` or `$`, wrap it in single quotes.
 - `CAP_PORT` changes the port on the host, by default 3000.
-- `CAP_IMAGE` changes the image, by default `tiago2/cap:4`. Set it to an exact version such as `tiago2/cap:4.3.0` if you want upgrades to happen only when you change it.
+- `CAP_IMAGE` changes the image, by default `tiago2/cap:4`. Set it to an exact version such as `tiago2/cap:4.3.1` if you want upgrades to happen only when you change it.
 
 If the dashboard doesn't open, `docker compose logs cap` shows why. A server that started logs `Cap running on http://0.0.0.0:3000`.
 
@@ -276,7 +276,7 @@ Through the [API](./options.md#api), send `{"hours": 8}` to `PUT /server/keys/<s
 
 ## Admin key rotation {#change-the-admin-key}
 
-capd encrypts the secrets it stores with a key derived from `ADMIN_KEY`, including site key secrets, connector keys, and webhook and feed secrets, tokens and header values. To change `ADMIN_KEY` without losing them, give capd the old key for one start:
+capd encrypts the secrets it stores with a key derived from `ADMIN_KEY`, including site key secrets, connector keys, Tianditu API keys (`ipMapTiandituTk`), and webhook and feed secrets, tokens and header values. To change `ADMIN_KEY` without losing them, give capd the old key for one start:
 
 1. In `.env`, set `ADMIN_KEY` to the new key and add the old one as `ADMIN_KEY_PREVIOUS`:
 

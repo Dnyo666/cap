@@ -580,10 +580,24 @@ export const regionName = (code) => {
       : code;
 };
 
+const REGION_CHILDREN = new Map();
+for (const [child, parent] of Object.entries(REGION_PARENT)) {
+  const list = REGION_CHILDREN.get(parent) ?? [];
+  list.push(child);
+  REGION_CHILDREN.set(parent, list);
+}
+
 export const parentRegion = (code) => {
-  if (typeof code !== "string") return code;
-  const upper = code.toUpperCase();
-  return Object.hasOwn(REGION_PARENT, upper) ? REGION_PARENT[upper] : code;
+  const upper = String(code ?? "").toUpperCase();
+  return Object.hasOwn(REGION_PARENT, upper) ? REGION_PARENT[upper] : upper;
+};
+
+export const regionGroup = (code) => {
+  if (typeof code !== "string") return [];
+  const upper = code.trim().toUpperCase();
+  if (!upper) return [];
+  const children = REGION_CHILDREN.get(upper);
+  return children ? [upper, ...children] : [upper];
 };
 
 export const findRegionCode = (query) => {

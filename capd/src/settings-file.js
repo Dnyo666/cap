@@ -9,7 +9,7 @@ import {
   saveProxyAuth,
   validProxyHeader,
 } from "./proxy-auth.js";
-import { saveServerSettings } from "./server-settings.js";
+import { saveServerSettings, validCustomStyleUrl } from "./server-settings.js";
 import {
   loadLoginBackground,
   saveLoginBackground,
@@ -119,11 +119,27 @@ export function readSettingsFile(path) {
       continue;
     }
     const check = getSchemaValidator(schema);
-    if (!check.Check(value))
+    if (!check.Check(value)) {
       for (const err of check.Errors(value))
         problems.push(
           `${group}${err.path.replaceAll("/", ".")}: ${err.message}`,
         );
+      continue;
+    }
+    if (group === "server") {
+      if (
+        value.ipMapStyleUrl !== undefined &&
+        validCustomStyleUrl(value.ipMapStyleUrl) === null
+      )
+        problems.push("server.ipMapStyleUrl: must be a valid https:// URL");
+      if (
+        value.ipMapMode === "custom" &&
+        !String(value.ipMapStyleUrl ?? "").trim()
+      )
+        problems.push(
+          'server.ipMapStyleUrl: required when ipMapMode is "custom"',
+        );
+    }
   }
   if (problems.length)
     throw new Error(

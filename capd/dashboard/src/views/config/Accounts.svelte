@@ -144,7 +144,7 @@ const CHECK_GROUPS = [
       },
       {
         id: "dormantDays",
-        label: "Challenge a dormant account from a new country after",
+        label: "Challenge a dormant account from a new country / region after",
         parts: ["dormantDays", "days inactive"],
       },
       {

@@ -90,7 +90,7 @@ const card = $derived.by(() => {
 <div class="flex items-center gap-1.5">
   <RegionFlag {code} class="h-3.5 w-[18px]" />
   <span class="truncate font-medium">{countryName(code)}</span>
-  {#if card.rank}<span class="ms-auto text-muted-foreground tabular-nums">#{card.rank} of {stats.count}</span>{/if}
+  {#if card.rank}<span class="ms-auto shrink-0 whitespace-nowrap text-muted-foreground tabular-nums">#{card.rank} of {stats.count}</span>{/if}
 </div>
 {#if card.empty}
   <p class="mt-1.5 text-muted-foreground">{card.before ? `No events now, ${compact(card.before)} in the previous period` : "No events in this period"}</p>
@@ -115,7 +115,7 @@ const card = $derived.by(() => {
         <li class="flex items-center gap-1.5 text-[11px]">
           <RegionFlag code={sub.value} class="h-3 w-4" />
           <span class="truncate text-muted-foreground">{regionSubLabel[sub.value] ?? countryName(sub.value)}</span>
-          <span class="ms-auto font-medium tabular-nums">{compact(sub.n)}</span>
+          <span class="ms-auto shrink-0 font-medium tabular-nums">{compact(sub.n)}</span>
         </li>
       {/each}
     </ul>

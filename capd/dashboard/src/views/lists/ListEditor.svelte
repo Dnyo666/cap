@@ -16,6 +16,7 @@ import {
 import { TableBody, TableCell, TableRow } from "../../components/ui/index.js";
 import { api, qs } from "../../lib/api.js";
 import { ago, compact, fullFmt, until } from "../../lib/format.js";
+import { flagUrl } from "../../lib/geo.js";
 import { nf } from "../../lib/locale.js";
 import { app } from "../../lib/state.svelte.js";
 import { confirm, copy, toast } from "../../lib/ui.svelte.js";
@@ -523,7 +524,7 @@ async function remove() {
                     class="inline-flex h-6 max-w-full min-w-0 items-center gap-1.5 rounded-md px-2 text-xs {p.status === 'invalid' || p.status === 'duplicate' ? 'bg-destructive/10 text-destructive' : p.status === 'existing' ? 'bg-muted/50 text-muted-foreground' : 'bg-muted'}"
                     title={p.reason ? `Line ${p.line}: ${p.reason}` : `Line ${p.line}`}
                   >
-                    {#if p.kind === "country" && p.status === "new" && !p.reason}<RegionFlag code={p.value} />{/if}
+                    {#if p.kind === "country" && p.status === "new" && !p.reason && flagUrl(p.value)}<RegionFlag code={p.value} />{/if}
                     <span class="truncate font-mono {p.status === 'existing' ? 'line-through decoration-muted-foreground/50' : ''}">{chipValue(p)}</span>
                     <span class="shrink-0 {p.status === 'new' ? 'text-muted-foreground' : 'opacity-80'}">{p.status === "new" ? (p.reason || (p.kind === "country" ? countryName(p.value) : p.kind === "lang" ? languageName(p.value) : KIND_LABELS[p.kind])) : p.reason}</span>
                   </li>

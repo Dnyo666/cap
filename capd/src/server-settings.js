@@ -1,12 +1,18 @@
 import { db } from "#db";
 import { deprecated } from "./config.js";
+import { openSecret, sealSecret } from "./secret-box.js";
 
 const KEY = "settings:server";
+export const TIANDITU_SECRET_SCOPE = "@instance:ipmap-tianditu";
 
 export const WORLD_MAP_MODES = ["on", "off"];
 export const IP_MAP_MODES = ["offline", "off", "tianditu", "custom"];
 
 const HTTPS_URL = /^https:\/\/[^\s@]+$/;
+const SAFE_HOSTNAME =
+  /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*|\[[0-9a-f:]+\])$/i;
+const SAFE_ORIGIN =
+  /^https:\/\/(?:[a-z0-9.-]+|\[[0-9a-f:]+\])(?::[1-9]\d{0,4})?$/;
 
 const DEFAULTS = {
   webBotAuthHosts: [],
@@ -49,6 +55,13 @@ export function validCustomStyleUrl(raw) {
   try {
     const u = new URL(s);
     if (u.protocol !== "https:" || u.username || u.password) return null;
+    if (!u.hostname || !SAFE_HOSTNAME.test(u.hostname)) return null;
+    if (u.port !== "") {
+      const port = Number(u.port);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) return null;
+    }
+    const authority = s.slice("https://".length).split(/[/?#]/, 1)[0];
+    if (/:0+$/.test(authority)) return null;
     return s;
   } catch {
     return null;
@@ -60,7 +73,8 @@ export function customMapConnectOrigin(settings = getServerSettings()) {
   const clean = validCustomStyleUrl(settings.ipMapStyleUrl);
   if (!clean) return null;
   try {
-    return new URL(clean).origin;
+    const origin = new URL(clean).origin;
+    return SAFE_ORIGIN.test(origin) ? origin : null;
   } catch {
     return null;
   }
@@ -95,6 +109,7 @@ export function mapEnvOverrides(env = process.env) {
 
 const cleanMapPatch = (patch) => {
   const next = { ...patch };
+  delete next.ipMapTiandituTkSealed;
   if (next.worldMapAttribution !== undefined)
     next.worldMapAttribution = String(next.worldMapAttribution)
       .trim()
@@ -110,6 +125,33 @@ const cleanMapPatch = (patch) => {
   return next;
 };
 
+const serializeForDb = (settings) => {
+  const {
+    ipMapTiandituTk,
+    ipMapTiandituTkSealed: _ignored,
+    ...rest
+  } = settings;
+  if (!ipMapTiandituTk) return rest;
+  const sealed = sealSecret(TIANDITU_SECRET_SCOPE, ipMapTiandituTk);
+  return sealed
+    ? { ...rest, ipMapTiandituTkSealed: sealed }
+    : { ...rest, ipMapTiandituTk };
+};
+
+const hydrateFromDb = (saved) => {
+  const { ipMapTiandituTkSealed, ipMapTiandituTk: rawTk, ...rest } = saved;
+  let ipMapTiandituTk = "";
+  let needsSealMigration = false;
+  if (typeof ipMapTiandituTkSealed === "string" && ipMapTiandituTkSealed) {
+    ipMapTiandituTk =
+      openSecret(TIANDITU_SECRET_SCOPE, ipMapTiandituTkSealed) ?? "";
+  } else if (typeof rawTk === "string" && rawTk) {
+    ipMapTiandituTk = rawTk.trim().slice(0, 128);
+    needsSealMigration = true;
+  }
+  return { data: { ...rest, ipMapTiandituTk }, needsSealMigration };
+};
+
 let current = { ...DEFAULTS };
 
 export async function loadServerSettings() {
@@ -123,10 +165,11 @@ export async function loadServerSettings() {
   try {
     saved = JSON.parse(raw || "{}");
   } catch {}
+  const { data: hydrated, needsSealMigration } = hydrateFromDb(saved);
   const seeded = {};
   for (const [name, field, parse] of FROM_ENV) {
     if (!process.env[name]) continue;
-    const kept = saved[field] !== undefined;
+    const kept = hydrated[field] !== undefined;
     deprecated(
       name,
       kept
@@ -135,22 +178,39 @@ export async function loadServerSettings() {
     );
     if (!kept) seeded[field] = parse(process.env[name]);
   }
-  if (Object.keys(seeded).length)
-    await db.set(KEY, JSON.stringify({ ...saved, ...seeded }));
-  current = { ...DEFAULTS, ...saved, ...seeded };
+  const merged = { ...DEFAULTS, ...hydrated, ...seeded };
+  if (
+    Object.keys(seeded).length ||
+    (needsSealMigration && process.env.ADMIN_KEY)
+  )
+    await db.set(
+      KEY,
+      JSON.stringify(serializeForDb({ ...hydrated, ...seeded })),
+    );
+  current = merged;
   return getServerSettings();
 }
+
+export const getStoredServerSettings = () => ({ ...current });
 
 export const getServerSettings = (env = process.env) => ({
   ...current,
   ...mapEnvOverrides(env),
 });
 
-export const publicServerSettings = (settings = getServerSettings()) => {
-  const { ipMapTiandituTk, ...rest } = settings;
+export const publicServerSettings = (
+  settings = getServerSettings(),
+  env = process.env,
+) => {
+  const {
+    ipMapTiandituTk,
+    ipMapTiandituTkSealed: _ignored,
+    ...rest
+  } = settings;
   return {
     ...rest,
     hasTiandituTk: Boolean(ipMapTiandituTk),
+    mapLockedByEnv: Object.keys(mapEnvOverrides(env)),
   };
 };
 
@@ -159,9 +219,37 @@ export const publicMapSettings = (settings = getServerSettings()) => ({
   worldMapAttribution: settings.worldMapAttribution || "",
 });
 
+export const dashboardMapPage = (settings = getServerSettings()) => {
+  const worldMapMode = settings.worldMapMode === "off" ? "off" : "on";
+  const worldMapAttribution = settings.worldMapAttribution || "";
+  const ipMapMode = IP_MAP_MODES.includes(settings.ipMapMode)
+    ? settings.ipMapMode
+    : "offline";
+  const ipMapStyleUrl = settings.ipMapStyleUrl || "";
+  const hasTiandituTk = Boolean(settings.ipMapTiandituTk);
+  if (
+    worldMapMode === "on" &&
+    worldMapAttribution === "" &&
+    ipMapMode === "offline" &&
+    ipMapStyleUrl === "" &&
+    !hasTiandituTk
+  )
+    return undefined;
+  return {
+    map: {
+      worldMapMode,
+      worldMapAttribution,
+      ipMapMode,
+      ipMapStyleUrl,
+      hasTiandituTk,
+    },
+  };
+};
+
 export async function saveServerSettings(patch) {
-  current = { ...current, ...cleanMapPatch(patch) };
-  await db.set(KEY, JSON.stringify(current));
+  const next = { ...current, ...cleanMapPatch(patch) };
+  await db.set(KEY, JSON.stringify(serializeForDb(next)));
+  current = next;
   return getServerSettings();
 }
 

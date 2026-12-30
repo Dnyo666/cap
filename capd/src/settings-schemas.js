@@ -73,7 +73,8 @@ export const settingsSchemas = {
     ipMapMode: t.Optional(t.Union(IP_MAP_MODES.map((m) => t.Literal(m)))),
     ipMapStyleUrl: t.Optional(
       t.String({
-        pattern: "^(https://[^\\s@]+)?$",
+        pattern:
+          "^(https://([A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(:[0-9]{1,5})?(/[^\\s]*)?)?$",
         maxLength: 2048,
       }),
     ),

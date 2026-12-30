@@ -8,6 +8,7 @@ export const DEFAULT_MAP_SETTINGS = {
   ipMapMode: "offline",
   ipMapStyleUrl: "",
   hasTiandituTk: false,
+  mapLockedByEnv: [],
 };
 
 export const mapSettingsFrom = (srv) => ({
@@ -20,6 +21,9 @@ export const mapSettingsFrom = (srv) => ({
   ipMapStyleUrl:
     typeof srv?.ipMapStyleUrl === "string" ? srv.ipMapStyleUrl : "",
   hasTiandituTk: !!srv?.hasTiandituTk,
+  mapLockedByEnv: Array.isArray(srv?.mapLockedByEnv)
+    ? srv.mapLockedByEnv.filter((k) => typeof k === "string")
+    : [],
 });
 
 const publishMapSettings = (map) => {
@@ -27,6 +31,9 @@ const publishMapSettings = (map) => {
   if (typeof window !== "undefined")
     window.dispatchEvent(new CustomEvent("cap:map-settings", { detail: map }));
 };
+
+const initialMapSettings = mapSettingsFrom(globalThis.CAP_PAGE?.map);
+globalThis.__CAP_MAP__ = initialMapSettings;
 
 export const app = $state({
   ready: false,
@@ -44,7 +51,7 @@ export const app = $state({
     cors: null,
     filtering: null,
     ipdb: null,
-    map: mapSettingsFrom(globalThis.CAP_PAGE?.map),
+    map: initialMapSettings,
   },
   createKeyOpen: false,
   createdKey: null,

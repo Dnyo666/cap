@@ -159,7 +159,7 @@ if (!redisAvailable) {
     await call("PUT", `/server/keys/${sk2}/config`, admin, {
       account: { enabled: true },
     });
-    for (const [i, code] of ["CN", "TW", "HK", "MO", "XK"].entries())
+    for (const [i, code] of ["CN", "TW", "HK", "MO", "XK", "T1"].entries())
       events.recordEvent({
         site_key: sk2,
         type: "account",
@@ -186,6 +186,7 @@ if (!redisAvailable) {
       HK: "Hong Kong, China",
       MO: "Macao, China",
       XK: "Kosovo (Serbia)",
+      T1: "Tor network",
     });
   });
 }

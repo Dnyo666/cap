@@ -1,11 +1,25 @@
 import { randomBytes } from "node:crypto";
+import { statSync } from "node:fs";
 import path from "node:path";
 import { Elysia } from "elysia";
 import { customMapConnectOrigin } from "./server-settings.js";
 
-const PUBLIC_ROOT = path.resolve("./public");
+const PUBLIC_ROOT = path.resolve(import.meta.dir, "..", "public");
+const WORLD_MAP_FILE = path.join(PUBLIC_ROOT, "assets", "countries-110m.json");
+const MAX_WORLD_MAP_OVERRIDE_BYTES = 20 * 1024 * 1024;
 const dataDir = () =>
   process.env.DATA_DIR || path.join(import.meta.dir, "..", "data");
+
+const isWorldMapTarget = (resolved) =>
+  process.platform === "win32"
+    ? resolved.toLowerCase() === WORLD_MAP_FILE.toLowerCase()
+    : resolved === WORLD_MAP_FILE;
+
+const safeJson = (value) =>
+  JSON.stringify(value)
+    .replaceAll("<", "\\u003c")
+    .replaceAll("\u2028", "\\u2028")
+    .replaceAll("\u2029", "\\u2029");
 
 const UNAUTHED_ALLOWLIST = new Set([
   "logo-small.webp",
@@ -198,9 +212,10 @@ export const servePage = async (
     .replaceAll("<script", `<script nonce="${nonce}"`)
     .replace(
       "<head>",
-      `<head>${base ? `<base href="${base}">` : ""}<script nonce="${nonce}">window.CAP_SCRIPT_NONCE=${JSON.stringify(nonce)}${page ? `;window.CAP_PAGE=${JSON.stringify(page).replaceAll("<", "\\u003c")}` : ""}</script>${page?.preload ? `<link rel="preload" as="image" href="${page.preload}" fetchpriority="high">` : ""}`,
+      () =>
+        `<head>${base ? `<base href="${base}">` : ""}<script nonce="${nonce}">window.CAP_SCRIPT_NONCE=${JSON.stringify(nonce)}${page ? `;window.CAP_PAGE=${safeJson(page)}` : ""}</script>${page?.preload ? `<link rel="preload" as="image" href="${page.preload}" fetchpriority="high">` : ""}`,
     )
-    .replace("</head>", `${links}</head>`);
+    .replace("</head>", () => `${links}</head>`);
 };
 
 const ENCODINGS = [
@@ -220,14 +235,53 @@ const smallest = async (file, accepts) => {
 const TEXT = /\.(json|svg)$/;
 const WORTH_IT = 1400;
 const zipped = new Map();
+const overrideValidity = new Map();
+
+const evictOverrideCaches = (keepKey = null) => {
+  for (const k of zipped.keys()) {
+    if (k !== keepKey && !k.startsWith(PUBLIC_ROOT + path.sep))
+      zipped.delete(k);
+  }
+};
 
 const zip = async (key, file) => {
   const stamp = `${file.lastModified}:${file.size}`;
   const kept = zipped.get(key);
   if (kept?.stamp === stamp) return kept.bytes;
+  if (!key.startsWith(PUBLIC_ROOT + path.sep)) evictOverrideCaches(key);
   const bytes = Bun.gzipSync(await file.bytes());
   zipped.set(key, { stamp, bytes });
   return bytes;
+};
+
+const resolveWorldMapOverride = async () => {
+  const override = path.join(dataDir(), "world-map.json");
+  let st = null;
+  try {
+    st = statSync(override);
+  } catch {}
+  if (!st?.isFile() || st.size <= 0 || st.size > MAX_WORLD_MAP_OVERRIDE_BYTES) {
+    evictOverrideCaches();
+    overrideValidity.clear();
+    return null;
+  }
+  const stamp = `${st.mtimeMs}:${st.size}`;
+  let valid = overrideValidity.get(override);
+  if (valid?.stamp !== stamp) {
+    let ok = false;
+    try {
+      const parsed = JSON.parse(await Bun.file(override).text());
+      ok = !!parsed && typeof parsed === "object" && !Array.isArray(parsed);
+    } catch {}
+    valid = { stamp, ok };
+    overrideValidity.clear();
+    overrideValidity.set(override, valid);
+  }
+  if (!valid.ok) {
+    evictOverrideCaches();
+    return null;
+  }
+  return override;
 };
 
 export const publicStatic = new Elysia().get(
@@ -248,10 +302,7 @@ export const publicStatic = new Elysia().get(
       return { success: false, error: "Not found" };
     }
 
-    if (rel === "assets/countries-110m.json") {
-      const override = path.join(dataDir(), "world-map.json");
-      if (await Bun.file(override).exists()) resolved = override;
-    }
+    const isWorldMap = isWorldMapTarget(resolved);
 
     const authed = cookie.cap_authed?.value === "yes";
     const hashed = rel.startsWith("dist/assets/");
@@ -267,6 +318,15 @@ export const publicStatic = new Elysia().get(
       return { success: false, error: "Unauthorized" };
     }
 
+    let mapOverride = false;
+    if (isWorldMap) {
+      const override = await resolveWorldMapOverride();
+      if (override) {
+        resolved = override;
+        mapOverride = true;
+      }
+    }
+
     const accepts = request.headers.get("accept-encoding") ?? "";
     const f = Bun.file(resolved);
     const small = hashed ? await smallest(resolved, accepts) : null;
@@ -275,14 +335,33 @@ export const publicStatic = new Elysia().get(
       return { success: false, error: "Not found" };
     }
 
+    const cacheControl = mapOverride
+      ? "public, max-age=300, stale-while-revalidate=3600"
+      : publicBuild
+        ? "public, max-age=31536000, immutable"
+        : allowUnauthed
+          ? "public, max-age=86400, stale-while-revalidate=604800"
+          : hashed
+            ? "private, max-age=31536000, immutable"
+            : "private, max-age=3600";
+
+    if (isWorldMap) {
+      const etag = `W/"${f.lastModified}-${f.size}"`;
+      set.headers.etag = etag;
+      if (request.headers.get("if-none-match") === etag) {
+        return new Response(null, {
+          status: 304,
+          headers: {
+            etag,
+            "cache-control": cacheControl,
+            "x-content-type-options": "nosniff",
+          },
+        });
+      }
+    }
+
     set.headers["content-type"] = f.type || "application/octet-stream";
-    set.headers["cache-control"] = publicBuild
-      ? "public, max-age=31536000, immutable"
-      : allowUnauthed
-        ? "public, max-age=86400, stale-while-revalidate=604800"
-        : hashed
-          ? "private, max-age=31536000, immutable"
-          : "private, max-age=3600";
+    set.headers["cache-control"] = cacheControl;
     set.headers["x-content-type-options"] = "nosniff";
 
     if (hashed) {

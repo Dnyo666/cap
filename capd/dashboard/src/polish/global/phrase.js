@@ -7,7 +7,7 @@ const TRAIL = /^(.+?)\s+(block|ban|unblock|unban)$/i;
 const WHY =
   /\b(why|was|is|were|did|does|this|that|the|get|gets|got|getting|being|be|blocked|block|by|cap|from|visitor|ip|user|someone)\b|[?!]/gi;
 const FILLER =
-  /^(?:(?:all|the|an?|ip|ips|country|network|asn|traffic|visitors|everyone|from|address)\s+)+/i;
+  /^(?:(?:all|the|an?|ip|ips|country|region|network|asn|traffic|visitors|everyone|from|address)\s+)+/i;
 
 const VERBS = {
   block: "block",

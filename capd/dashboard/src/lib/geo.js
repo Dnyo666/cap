@@ -6,6 +6,7 @@ import {
   REGION_NAMES,
   REGION_PARENT,
   REGION_SUBLABEL,
+  regionGroup,
   regionName,
 } from "../../../src/geo-names.js";
 
@@ -17,6 +18,7 @@ export {
   REGION_NAMES as countryNames,
   REGION_PARENT as regionParent,
   REGION_SUBLABEL as regionSubLabel,
+  regionGroup,
   regionName as countryName,
 };
 

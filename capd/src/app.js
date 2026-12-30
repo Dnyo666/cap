@@ -56,7 +56,7 @@ import {
 } from "./review-agent-routes.js";
 import { reviewRoutes } from "./review-routes.js";
 import { server } from "./server.js";
-import { loadServerSettings } from "./server-settings.js";
+import { dashboardMapPage, loadServerSettings } from "./server-settings.js";
 import {
   checkCorsOrigin,
   corsTarget,
@@ -159,7 +159,7 @@ export function createApp(options = {}, { docs = true } = {}) {
       const html = await servePage(
         "index.html",
         set,
-        undefined,
+        dashboardMapPage(),
         base,
         nonce,
         path,

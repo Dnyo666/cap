@@ -26,11 +26,13 @@ const WORLD_X_PER_DEG = WIDE / 360;
 const WORLD_Y_PER_DEG = HIGH / (LAT_MAX - LAT_MIN);
 
 const effectiveMode = $derived(
-  mode === "tianditu"
-    ? "tianditu"
-    : mode === "custom" && styleUrl
-      ? "custom"
-      : "offline",
+  mode === "off"
+    ? "off"
+    : mode === "tianditu"
+      ? "tianditu"
+      : mode === "custom" && styleUrl
+        ? "custom"
+        : "offline",
 );
 
 const coordText = $derived.by(() => {
@@ -203,6 +205,7 @@ $effect(() => {
   const strokeScale = Math.sqrt(sx * sy);
 
   for (const offset of offsets) {
+    ctx.save();
     ctx.setTransform(
       dpr * sx,
       0,
@@ -211,6 +214,9 @@ $effect(() => {
       dpr * (size.w / 2 - (cx - offset) * sx),
       dpr * (size.h / 2 - cy * sy),
     );
+    ctx.beginPath();
+    ctx.rect(0, 0, WIDE, HIGH);
+    ctx.clip();
     ctx.fillStyle = landFill;
     ctx.strokeStyle = landStroke;
     ctx.lineWidth = 0.85 / strokeScale;
@@ -232,12 +238,14 @@ $effect(() => {
       }
       ctx.restore();
     }
+    ctx.restore();
   }
 });
 
 // MapLibre GL mode (only for opt-in "tianditu" or "custom" modes)
 $effect(() => {
-  if (!near || effectiveMode === "offline") return;
+  if (!near || (effectiveMode !== "tianditu" && effectiveMode !== "custom"))
+    return;
   const activeMode = effectiveMode;
   const activeStyle = activeMode === "tianditu" ? tiandituStyle() : styleUrl;
   let made;
@@ -276,7 +284,10 @@ $effect(() => {
           .layers.filter((layer) => layer["source-layer"] === "place");
       });
       made.on("error", (ev) => {
-        if (ev?.error?.status || /style/i.test(ev?.error?.message ?? ""))
+        const status = ev?.error?.status;
+        const isStyleErr = /style/i.test(ev?.error?.message ?? "");
+        const isFatalAuth = status === 401 || status === 403;
+        if ((!ready && (status || isStyleErr)) || isStyleErr || isFatalAuth)
           onfail?.();
       });
       const pin = document.createElement("span");
@@ -301,13 +312,19 @@ $effect(() => {
 });
 
 $effect(() => {
-  if (!map || effectiveMode === "offline") return;
+  if (!map || (effectiveMode !== "tianditu" && effectiveMode !== "custom"))
+    return;
   map.jumpTo({ center: [lon, lat], zoom: 8 });
   marker?.setLngLat([lon, lat]);
 });
 
 $effect(() => {
-  if (!map || effectiveMode === "offline" || !marker) return;
+  if (
+    !map ||
+    (effectiveMode !== "tianditu" && effectiveMode !== "custom") ||
+    !marker
+  )
+    return;
   const text = marker.getElement().lastChild;
   text.textContent = label;
   text.hidden = !label;
@@ -329,6 +346,7 @@ $effect(() => {
 });
 </script>
 
+{#if effectiveMode !== "off"}
 <div
   bind:this={node}
   class="ip-map relative size-full"
@@ -343,16 +361,27 @@ $effect(() => {
       <span class="ip-pin-dot"></span>
       {#if label}<span class="ip-pin-label">{label}</span>{/if}
     </span>
-    {#if attribution}
-      <span class="pointer-events-none absolute bottom-1.5 left-2 max-w-[55%] truncate text-[10px] text-muted-foreground/75">{attribution}</span>
-    {/if}
-    {#if coordText}
-      <span class="pointer-events-none absolute right-2 bottom-1.5 rounded bg-background/75 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">{coordText}</span>
+    {#if attribution || coordText}
+      <div class="pointer-events-none absolute inset-x-2 bottom-1.5 flex items-center justify-between gap-2">
+        {#if attribution}
+          <span class="min-w-0 truncate rounded bg-background/85 px-1.5 py-0.5 text-[10px] text-muted-foreground">{attribution}</span>
+        {:else}
+          <span></span>
+        {/if}
+        {#if coordText}
+          <span class="shrink-0 rounded bg-background/85 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground tabular-nums">{coordText}</span>
+        {/if}
+      </div>
     {/if}
   {/if}
 </div>
+{/if}
 
 <style>
+  .ip-map {
+    container-type: inline-size;
+  }
+
   .ip-map :global(.maplibregl-canvas) {
     opacity: 0;
   }
@@ -367,6 +396,20 @@ $effect(() => {
 
   .ip-map :global(.maplibregl-ctrl-attrib) {
     font-size: 10px;
+  }
+
+  :global(.dark) .ip-map :global(.maplibregl-ctrl-attrib) {
+    background-color: color-mix(in oklab, var(--popover) 88%, transparent);
+    color: var(--muted-foreground);
+  }
+
+  :global(.dark) .ip-map :global(.maplibregl-ctrl-attrib a) {
+    color: var(--popover-foreground);
+  }
+
+  :global(.dark) .ip-map :global(.maplibregl-ctrl-attrib-button) {
+    background-color: transparent;
+    filter: invert(0.85);
   }
 
   .ip-map :global(.maplibregl-ctrl-bottom-right .maplibregl-ctrl) {
@@ -415,6 +458,9 @@ $effect(() => {
   }
 
   .ip-map :global(.ip-pin-label) {
+    max-width: min(14rem, calc(50cqi - 1rem));
+    overflow: hidden;
+    text-overflow: ellipsis;
     border-radius: 6px;
     padding: 1px 6px;
     font-size: 12px;
