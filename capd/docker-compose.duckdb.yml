@@ -9,7 +9,7 @@ x-logging: &logging
 
 services:
   cap:
-    image: ${CAP_IMAGE:-tiago2/cap:4}
+    image: ${CAP_IMAGE:-dnyo666/cap:4}
     container_name: cap
     ports:
       - "${CAP_PORT:-3000}:3000"

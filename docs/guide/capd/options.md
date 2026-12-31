@@ -79,7 +79,7 @@ Docker Compose reads these two, and capd doesn't.
 | Variable | Default | What it does |
 | --- | --- | --- |
 | `CAP_PORT` | `3000` | Port on the host. |
-| `CAP_IMAGE` | `tiago2/cap:4` | Image to run. |
+| `CAP_IMAGE` | `dnyo666/cap:4` | Image to run. |
 
 ### Older variables {#older-variables}
 

@@ -15,7 +15,7 @@ If you don't want to run a server, capd also runs on [Cloudflare Workers](./work
 In an empty folder, download the compose file, generate an admin key and start the containers. You need Docker with Compose 2.24 or later:
 
 ```bash
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/tiagozip/cap/main/capd/docker-compose.duckdb.yml
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/Dnyo666/cap/main/capd/docker-compose.duckdb.yml
 echo "ADMIN_KEY=$(openssl rand -hex 24)" > .env
 docker compose up -d
 ```
@@ -28,7 +28,7 @@ These settings go in `.env`, and the rest are in the dashboard or in [Configurat
 
 - `ADMIN_KEY` is the dashboard password. It needs at least 12 characters, and capd warns when it's shorter than 32. If your own key contains spaces, `#` or `$`, wrap it in single quotes.
 - `CAP_PORT` changes the port on the host, by default 3000.
-- `CAP_IMAGE` changes the image, by default `tiago2/cap:4`. Set it to an exact version such as `tiago2/cap:4.3.1` if you want upgrades to happen only when you change it.
+- `CAP_IMAGE` changes the image, by default `dnyo666/cap:4`. Set it to an exact version such as `dnyo666/cap:4.3.1` if you want upgrades to happen only when you change it.
 
 If the dashboard doesn't open, `docker compose logs cap` shows why. A server that started logs `Cap running on http://0.0.0.0:3000`.
 
@@ -166,7 +166,7 @@ The default compose file uses DuckDB, which writes to a file on the `cap-data` v
 The ClickHouse compose file runs capd, Valkey and ClickHouse together. Download it in step 1 of the install instead of the DuckDB file:
 
 ```bash
-curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/tiagozip/cap/main/capd/docker-compose.yml
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/Dnyo666/cap/main/capd/docker-compose.yml
 ```
 
 ClickHouse uses `ADMIN_KEY` as its password inside a URL, so use a key made only of letters and digits, such as one from `openssl rand -hex 24`. ClickHouse isn't published on any port, and it's limited to 1 GB of memory.
