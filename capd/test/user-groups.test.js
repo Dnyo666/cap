@@ -154,6 +154,7 @@ if (!redisAvailable) {
 
   test("returns compliant region names for CN, TW, HK, MO, XK", async () => {
     const { json: k2 } = await call("POST", "/server/keys", admin, {
+      level: "balanced",
       name: "Regions",
     });
     const sk2 = k2.siteKey;

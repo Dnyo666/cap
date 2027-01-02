@@ -159,7 +159,7 @@ const hydrateFromDb = (saved) => {
   return { data: { ...rest, ipMapTiandituTk }, needsSealMigration };
 };
 
-let current = { ...DEFAULTS };
+const current = { ...DEFAULTS };
 
 export async function loadServerSettings() {
   let raw;
@@ -194,16 +194,19 @@ export async function loadServerSettings() {
       KEY,
       JSON.stringify(serializeForDb({ ...hydrated, ...seeded })),
     );
-  current = merged;
+  for (const k of Object.keys(current)) delete current[k];
+  Object.assign(current, merged);
   return getServerSettings();
 }
 
 export const getStoredServerSettings = () => ({ ...current });
 
-export const getServerSettings = (env = process.env) => ({
-  ...current,
-  ...mapEnvOverrides(env),
-});
+export const getServerSettings = (env = process.env) => {
+  const overrides = mapEnvOverrides(env);
+  if (env === process.env && Object.keys(overrides).length === 0)
+    return current;
+  return { ...current, ...overrides };
+};
 
 export const publicServerSettings = (
   settings = getServerSettings(),
@@ -256,10 +259,12 @@ export const dashboardMapPage = (settings = getServerSettings()) => {
 export async function saveServerSettings(patch) {
   const next = { ...current, ...cleanMapPatch(patch) };
   await db.set(KEY, JSON.stringify(serializeForDb(next)));
-  current = next;
+  for (const k of Object.keys(current)) delete current[k];
+  Object.assign(current, next);
   return getServerSettings();
 }
 
 export function resetServerSettingsForTest() {
-  current = { ...DEFAULTS };
+  for (const k of Object.keys(current)) delete current[k];
+  Object.assign(current, DEFAULTS);
 }
