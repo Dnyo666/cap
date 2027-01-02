@@ -1,5 +1,5 @@
 <script>
-import { Button, Drawer } from "../../components/cap/index.js";
+import { Button, Drawer, Failed } from "../../components/cap/index.js";
 import { CopyButton } from "../../components/ui/index.js";
 import { accountLabels, wantLabels } from "../../lib/account-labels.svelte.js";
 import { api, qs } from "../../lib/api.js";
@@ -114,10 +114,7 @@ const outcomeText = (a) =>
     {#if target}<CopyButton text={String(target.asn)} label="Copy ASN" copiedLabel="Copied ASN" />{/if}
   {/snippet}
   {#if failed}
-    <div class="flex flex-col items-start gap-3 text-sm text-muted-foreground" role="status">
-      <p class="text-pretty">Couldn't load this network. {failed.replace(/\.+$/, "")}.</p>
-      <Button size="sm" onclick={() => retries++}>Try again</Button>
-    </div>
+    <Failed variant="panel" what="this network" error={failed} onretry={() => { retries++; }} />
   {:else}
     <div class="flex flex-col gap-8">
       <dl class="grid grid-cols-3 gap-x-6 gap-y-3 text-[13px]">
@@ -188,7 +185,7 @@ const outcomeText = (a) =>
       {/if}
 
       <div class="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-4">
-        <Button onclick={() => (listing = true)} disabled={!target}>Add network to a list</Button>
+        <Button needs="rules" onclick={() => (listing = true)} disabled={!target}>Add network to a list</Button>
         <Button onclick={() => events()} disabled={!target}>Open in Events</Button>
       </div>
     </div>

@@ -19,19 +19,17 @@ const columns = $derived(
     const pair = explain?.[id];
     const m = pair?.[moment];
     const now = pair?.latest?.value ?? scores?.[id]?.latest ?? null;
-    const signals = (m?.factors ?? [])
-      .map((f) => ({
-        name: signalName(f.flag),
-        points: f.points,
-        href: pageHref(
-          `/keys/${app.key.siteKey}/signals/${f.flag.slice(f.flag.indexOf(":") + 1)}`,
-        ),
-        note:
-          f.flag === "signal:impossible_travel" && m.cameFrom
-            ? `${placeOf(m.cameFrom)} to ${placeOf(m)}`
-            : null,
-      }))
-      .sort((a, b) => b.points - a.points);
+    const signals = (m?.factors ?? []).map((f) => ({
+      name: signalName(f.flag),
+      points: f.points,
+      href: pageHref(
+        `/keys/${app.key.siteKey}/signals/${f.flag.slice(f.flag.indexOf(":") + 1)}`,
+      ),
+      note:
+        f.flag === "signal:impossible_travel" && m.cameFrom
+          ? `${placeOf(m.cameFrom)} to ${placeOf(m)}`
+          : null,
+    }));
     const other = m
       ? m.value - signals.reduce((sum, s) => sum + s.points, 0)
       : 0;
@@ -45,6 +43,7 @@ const columns = $derived(
               : "Other signals",
         points: other,
       });
+    signals.sort((a, b) => b.points - a.points);
     const value = m?.value ?? now;
     const total = signals.reduce((sum, x) => sum + Math.max(0, x.points), 0);
     let from = 0;
@@ -90,7 +89,7 @@ const light = (id, s) => ({
     <span class="dialed relative grid shrink-0" class:on>
       <ScoreRing value={c.value} label={c.label} size="md" />
       <svg class="absolute inset-0 {c.value >= 70 ? 'text-destructive' : c.value >= 40 ? 'text-warning' : 'text-success'}" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true">
-        <circle cx="22" cy="22" r="20.25" fill="none" stroke="currentColor" stroke-width="3.5" pathLength="100" transform="rotate(-90 22 22)" stroke-dasharray="{on ? lit.size : 0} 100" stroke-dashoffset={on ? -lit.from : 0} />
+        <circle cx="22" cy="22" r="20.25" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" pathLength="100" transform="rotate(-90 22 22)" stroke-dasharray="{on ? lit.size : 0} 100" stroke-dashoffset={on ? -lit.from : 0} />
       </svg>
     </span>
     <div class="flex min-w-0 flex-col">

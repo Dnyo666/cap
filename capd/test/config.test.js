@@ -216,7 +216,7 @@ describe("server env fallback", () => {
       disposableUrl: "http://127.0.0.1:1/list.txt",
       duckdbThreads: 4,
     });
-    expect(moved.error).toContain("Couldn't download the temporary email list");
+    expect(moved.error).toContain("Couldn't download the list");
     expect(await server.call("GET", "/server/settings/server")).toMatchObject({
       disposableUpdates: true,
       disposableUrl: "",
@@ -238,6 +238,7 @@ describe("server env fallback", () => {
       const standard = await page();
       expect(standard.connect).toEndWith("/@cap.js/");
       expect(standard.connect).not.toContain("openfreemap");
+      expect(standard.connect).not.toContain("versatiles");
       expect(standard.html).not.toContain("CAP_PAGE");
       await setMap({
         ipMapMode: "custom",
@@ -246,6 +247,7 @@ describe("server env fallback", () => {
       const own = await page();
       expect(own.connect).toEndWith(" https://maps.example.com");
       expect(own.connect).not.toContain("openfreemap");
+      expect(own.connect).not.toContain("versatiles");
       await setMap({ ipMapMode: "off" });
       const off = await page();
       expect(off.connect).toEndWith("/@cap.js/");
@@ -277,9 +279,12 @@ describe("server env fallback", () => {
 
     const log = await server.stop();
     for (const [pattern, place] of [
-      ["RATELIMIT_IP_HEADER is deprecated", "Settings > Visitor location"],
-      ["CORS_ORIGIN is deprecated", "Settings > Default protection"],
-      ["WIDGET_VERSION, WASM_VERSION", "Settings > Widget files"],
+      ["RATELIMIT_IP_HEADER is deprecated", "Instance settings > Data"],
+      ["CORS_ORIGIN is deprecated", "Instance settings > Captcha"],
+      [
+        "WIDGET_VERSION, WASM_VERSION",
+        "Instance settings > Captcha > Widget files",
+      ],
       ["WEBHOOK_ALLOW_PRIVATE is deprecated", "Instance settings"],
       ["DUCKDB_THREADS is deprecated", "Instance settings"],
     ]) {
@@ -301,7 +306,7 @@ describe("server env fallback", () => {
     expect(analytics.settings.retentionDays).toBe(14);
     const log = await server.stop();
     expect(log).toContain(
-      "RATELIMIT_IP_HEADER is deprecated and ignored, because Settings > Visitor location",
+      "RATELIMIT_IP_HEADER is deprecated and ignored, because Instance settings > Data",
     );
   });
 

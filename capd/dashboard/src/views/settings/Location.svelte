@@ -5,8 +5,8 @@ import {
   Input,
   Row,
   Select,
+  toast,
 } from "../../components/cap/index.js";
-import { toast } from "../../components/ui/toast.svelte.js";
 import { api } from "../../lib/api.js";
 import {
   app,
@@ -362,10 +362,10 @@ const save = async () => {
 </script>
 
 <div class="flex flex-col divide-y divide-border">
-  <Row label="Your proxy or CDN" for="proxy-preset">
+  <Row inline label="Your proxy or CDN" for="proxy-preset">
     <Select
       id="proxy-preset"
-      class="w-full @2xl/row:max-w-sm"
+      class="ms-3 shrink-0"
       options={[...presets.map(([id, label]) => [id, label]), ["custom", "Custom headers"]]}
       bind:value={
         () => (custom ? "custom" : preset),
@@ -375,20 +375,18 @@ const save = async () => {
         }
       }
     />
-    {#snippet below()}
-      <Unfold open={custom} class="flex w-full flex-col gap-4 @2xl/row:ms-auto @2xl/row:max-w-sm">
-          <Field label="Visitor IP header" for="ip-header">
-            <Input id="ip-header" mono placeholder="CF-Connecting-IP" bind:value={form.ipHeader} />
-          </Field>
-          <Field label="Country / Region header" for="country-header" help="A two-letter country or region code.">
-            <Input id="country-header" mono placeholder="CF-IPCountry" bind:value={form.countryHeader} />
-          </Field>
-          <Field label="Network header" for="asn-header" help="The network number or name.">
-            <Input id="asn-header" mono placeholder="CF-IPOrg" bind:value={form.asnHeader} />
-          </Field>
-      </Unfold>
-    {/snippet}
   </Row>
+  <Unfold nested open={custom}>
+    <Row inline label="Visitor IP header" for="ip-header">
+      <div class="ms-3 w-48"><Input id="ip-header" mono placeholder="CF-Connecting-IP" bind:value={form.ipHeader} /></div>
+    </Row>
+    <Row inline label="Country / Region header" for="country-header">
+      <div class="ms-3 w-48"><Input id="country-header" mono placeholder="CF-IPCountry" bind:value={form.countryHeader} /></div>
+    </Row>
+    <Row inline label="Network header" for="asn-header" hint="The network number or name">
+      <div class="ms-3 w-48"><Input id="asn-header" mono placeholder="CF-IPOrg" bind:value={form.asnHeader} /></div>
+    </Row>
+  </Unfold>
 
   <IpDatabase />
 

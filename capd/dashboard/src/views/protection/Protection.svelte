@@ -1,6 +1,7 @@
 <script>
 import { tick } from "svelte";
 import { botId } from "../../../../src/policy/bots.js";
+import { splitActions } from "../../../../src/policy/split-signals.js";
 import {
   Button,
   Icon,
@@ -22,9 +23,10 @@ import { api, qs } from "../../lib/api.js";
 import { catalog, loadCatalog } from "../../lib/catalog.svelte.js";
 import { firstRows } from "../../lib/first-rows.svelte.js";
 import { compact } from "../../lib/format.js";
+import { lockState } from "../../lib/locked.js";
 import { trackSections } from "../../lib/sections.svelte.js";
 import { app, navigate } from "../../lib/state.svelte.js";
-import { toast, undoable } from "../../lib/ui.svelte.js";
+import SaveBar from "../../polish/key-settings/SaveBar.svelte";
 import {
   compileRule,
   estimate,
@@ -32,14 +34,15 @@ import {
   loadSample,
   stageOf,
 } from "../../polish/protection/impact.js";
-import { calm, lift } from "../../polish/protection/motion.js";
 import { blockCounts, replay } from "../../polish/protection/policy.js";
 import StrictFor from "../../polish/protection/StrictFor.svelte";
 import ListFormDialog from "../accounts/ListFormDialog.svelte";
+import { runsInstrumentation } from "../config/form.js";
 import { PRESETS } from "../config/presets.js";
 import { warmHistory } from "../rules/history-ahead.js";
 import RuleEditor from "../rules/RuleEditor.svelte";
 import RuleHistory from "../rules/RuleHistory.svelte";
+import { ACTION_LABELS } from "../rules/rules.js";
 import { REQUEST_TEMPLATES } from "../rules/templates.js";
 import ChoiceHint from "./ChoiceHint.svelte";
 import DefaultSettings from "./DefaultSettings.svelte";
@@ -49,12 +52,14 @@ import {
   DEFAULTS,
   DIFFICULTIES,
   difficultyStep,
+  EXAMPLES,
   HARDER_FACTOR,
   laptopTime,
   levelForm,
   matchingLevel,
   OBVIOUS_BOT,
   phoneTime,
+  toolTags,
   withAction,
 } from "./defaults.js";
 import { details } from "./details/details.svelte.js";
@@ -86,6 +91,7 @@ const withLists = (c) => ({
   ...Object.fromEntries((c.bypass ?? []).map((id) => [id, "allow"])),
 });
 const configOnly = (c) => ({
+  instrumentation: runsInstrumentation(c),
   protocol:
     c.protocol === "sha256-pow" || (!c.protocol && !c.rsw)
       ? "sha256-pow"
@@ -101,7 +107,7 @@ const configOnly = (c) => ({
   behavior: c.behavior ?? "off",
   agents: c.blockAgents ?? "off",
   signedAgents: !!c.allowVerifiedAgents,
-  signals: { ...(c.signalActions ?? {}) },
+  signals: { ...splitActions(c.signalActions) },
   agentActions: { ...(c.agentActions ?? {}) },
   threshold: c.behaviorThreshold ?? 0.75,
   strict: !!c.behaviorStrict,
@@ -110,7 +116,7 @@ const configOnly = (c) => ({
 
 const LISTED = DEFAULTS.map((d) => d.id).filter((id) => id !== "obvious");
 const toPatch = (f) => ({
-  instrumentation: true,
+  instrumentation: f.instrumentation || f.behavior !== "off",
   blockAutomatedBrowsers: f.automation === "block",
   obviousBots: f.obvious === f.automation ? null : f.obvious,
   detectAutomatedInteractions: ["report", "allow", "harder"].includes(
@@ -139,13 +145,16 @@ const toPatch = (f) => ({
 });
 
 const kept = protectionDraft.get(sk);
+const locked = lockState();
 let saved = $state.raw(fromConfig(key.config ?? {}));
 let form = $state({ ...fromConfig(key.config ?? {}), ...kept?.form });
 let added = $state({ ...kept?.added });
 let saving = $state(false);
-let justSaved = $state(false);
-let savedTimer;
-let bar = $state(null);
+let failure = $state("");
+let saveBar = $state();
+let undo = $state(null);
+let note = $state("");
+let dropped = $state([]);
 
 const rulebook = createRuleBook(sk, { kept: kept?.moves });
 const { store, book } = rulebook;
@@ -177,7 +186,9 @@ const shownLevel = $derived(strictUntil ? "strict" : matchingLevel(form));
 const configDirty = $derived(
   JSON.stringify(toPatch(form)) !== JSON.stringify(toPatch(saved)),
 );
-const moved = $derived(rulebook.moved.length + Object.keys(added).length);
+const moved = $derived(
+  rulebook.moved.length + Object.keys(added).length + dropped.length,
+);
 const dirty = $derived(configDirty || moved > 0);
 const changed = (...fields) =>
   fields.some((k) => JSON.stringify(form[k]) !== JSON.stringify(saved[k]));
@@ -312,16 +323,12 @@ const caughtWeek = (id) => {
 };
 
 const diffText = $derived.by(() => {
-  const rulesText = moved
-    ? `${moved} ${moved === 1 ? "rule" : "rules"} changed`
-    : "";
-  if (!configDirty) return rulesText;
+  if (!configDirty) return "";
   const more = Math.round(after?.more ?? 0);
   const fewer = Math.round(after?.fewer ?? 0);
   const parts = [
     more && `${compact(more)} more blocked last week`,
     fewer && `${compact(fewer)} fewer blocked last week`,
-    rulesText,
   ].filter(Boolean);
   if (saved.obvious !== "block" && form.obvious === "block")
     parts.push("also stops your own test scripts");
@@ -352,6 +359,7 @@ const FIELDS_OF = {
 };
 const SECTION_NAMES = {
   "Headless browser detection": ["headless", "Headless browsers"],
+  "Privacy tools": ["privacy", "Privacy tools"],
   "Interaction flags": ["interaction", "Clicks and typing"],
 };
 
@@ -384,6 +392,7 @@ const templateRow = (t) => ({
   hover: t.description,
   conditions: t.rule,
   value: added[t.id]?.action ?? "none",
+  was: "none",
   options: optionsFor(stageOf(t.rule)),
   set: (v) => setTemplate(t, v),
   factor: added[t.id]?.action === "harder" ? added[t.id].factor : null,
@@ -405,8 +414,9 @@ const builtInRow = (d) => {
     id: d.id,
     title: d.title,
     hover: d.hover,
-    pieces: d.examples?.map((text) => ({ text })),
+    pieces: toolTags(d.examples),
     value: FROM_CONFIG[actionOf(view, d.id)],
+    was: FROM_CONFIG[actionOf(saved, d.id)],
     options: d.options.map((id) => FROM_CONFIG[id]),
     about: SKIPS,
     factor: HARDER_FACTOR,
@@ -450,8 +460,10 @@ const signalRow = (group) => {
       id: `signal:${id}`,
       title: text,
       note: muted ? "Runs once Robotic movement is on" : "",
+      pieces: toolTags(EXAMPLES[id]),
       tag: strength === "strong" ? "Strong" : "",
       value: parent ? "block" : FROM_CONFIG[at(form)],
+      was: FROM_CONFIG[at(saved)],
       options: parent
         ? ["allow", "block"]
         : ["allow", "none", "flag", "harder", "block"],
@@ -470,7 +482,7 @@ const signalRow = (group) => {
   };
 };
 
-const agentRow = ([id, name, about]) => {
+const agentRow = ([id, name]) => {
   const def = (f) =>
     f.signedAgents && catalog.signedAgents.includes(id)
       ? "allow"
@@ -483,8 +495,8 @@ const agentRow = ([id, name, about]) => {
     id: `agent:${id}`,
     agent: id,
     title: name,
-    hover: about,
     value: FROM_CONFIG[form.agentActions[id] ?? def(form)],
+    was: FROM_CONFIG[saved.agentActions[id] ?? def(saved)],
     options: ["allow", "none", "flag", "harder", "block"],
     about: SKIPS,
     factor: HARDER_FACTOR,
@@ -501,6 +513,7 @@ const agentRow = ([id, name, about]) => {
 
 const ICONS = {
   headless: "terminal",
+  privacy: "lock",
   interaction: "pointer",
 };
 
@@ -547,6 +560,67 @@ const groups = $derived(
     .slice(0, store.ready || store.failed ? undefined : 1)
     .filter((g) => g.rows.length),
 );
+const actionName = (value) =>
+  value === "none" ? "Do nothing" : (ACTION_LABELS[value] ?? "Mixed");
+const items = $derived.by(() => {
+  const level = matchingLevel(form);
+  const before = matchingLevel(saved);
+  const nameOf = (id) => PRESETS.find((p) => p.id === id)?.name ?? "Custom";
+  const wholeLevel = level && level !== before;
+  const own = new Set(wholeLevel ? DEFAULTS.map((d) => d.id) : []);
+  return [
+    ...(wholeLevel
+      ? [
+          {
+            key: "level",
+            label: "Protection level",
+            target: "levelTitle",
+            from: nameOf(before),
+            to: nameOf(level),
+          },
+        ]
+      : []),
+    ...(form.instrumentation !== saved.instrumentation
+      ? [
+          {
+            key: "instrumentation",
+            label: "Instrumentation",
+            from: "Off",
+            to: "On",
+          },
+        ]
+      : []),
+    ...(!wholeLevel && form.hashwxDifficulty !== saved.hashwxDifficulty
+      ? [
+          {
+            key: "difficulty",
+            label: "Puzzle difficulty",
+            target: "levelTitle",
+            from: `${phoneTime(saved.hashwxDifficulty)} s`,
+            to: `${phoneTime(form.hashwxDifficulty)} s`,
+          },
+        ]
+      : []),
+    ...groups.flatMap((g) =>
+      g.rows
+        .filter((row) => row.changed && !own.has(row.id))
+        .map((row) => ({
+          key: row.id,
+          label: row.title,
+          target: `row-${row.id}`,
+          folded: `group-${g.id}`,
+          from: actionName(row.was),
+          to: row.value === row.was ? "Edited" : actionName(row.value),
+        })),
+    ),
+    ...dropped.map((id) => ({
+      key: `dropped:${id}`,
+      label: store.rules.find((r) => r.id === id)?.name ?? "Rule",
+      from: "On",
+      to: "Removed",
+    })),
+  ];
+});
 const drawn = firstRows(2, () => groups.length);
 drawn.restart();
 const found = $derived(
@@ -604,21 +678,27 @@ const blank = () => ({
 });
 
 const failedSave = (error) => {
-  toast(error || "Couldn't save protection settings", "error");
-  if (calm()) return;
-  bar?.animate(
-    { translate: ["0", "-4px", "3px", "-2px", "1px", "0"] },
-    { duration: 300, easing: "ease-out" },
-  );
+  failure = error || "Couldn't save protection settings";
 };
+$effect(() => {
+  JSON.stringify([form, book.moves, added, dropped]);
+  failure = "";
+});
 
 async function save() {
-  if (saving) return;
+  if (saving || !dirty) return;
+  failure = "";
   saving = true;
+  const before = $state.snapshot(saved);
+  const moves = rulebook.beforeMoves();
+  const known = new Set(store.rules.map((r) => r.id));
+  const shapes = new Set(Object.values($state.snapshot(added)).map(shapeOf));
   if (moved) {
     const res = (await rulebook.ready())
       ? await store.put([
-          ...$state.snapshot(rulebook.rules),
+          ...$state
+            .snapshot(rulebook.rules)
+            .filter((r) => !dropped.includes(r.id)),
           ...Object.values($state.snapshot(added)),
         ])
       : { error: "Couldn't load this key's rules, so nothing was saved" };
@@ -629,6 +709,7 @@ async function save() {
     }
     book.moves = {};
     added = {};
+    dropped = [];
   }
   if (configDirty) {
     const patch = $state.snapshot(toPatch(form));
@@ -642,28 +723,27 @@ async function save() {
       app.key.config = { ...app.key.config, ...patch };
     saved = fromConfig({ ...(key.config ?? {}), ...patch });
   }
+  await tick();
+  undo = () => {
+    form = before;
+    book.moves = moves;
+    dropped = store.rules
+      .filter((r) => !known.has(r.id) && shapes.has(shapeOf(r)))
+      .map((r) => r.id);
+  };
   saving = false;
-  justSaved = true;
-  clearTimeout(savedTimer);
-  savedTimer = setTimeout(() => {
-    justSaved = false;
-  }, 1500);
 }
-$effect(() => () => clearTimeout(savedTimer));
 
 function discard() {
-  const was = $state.snapshot({ form, moves: book.moves, added });
+  const was = $state.snapshot({ form, moves: book.moves, added, dropped });
   form = $state.snapshot(saved);
   book.moves = {};
   added = {};
-  undoable({
-    message: "Changes discarded",
-    commit: () => null,
-    undo: () => {
-      ({ form, added } = was);
-      book.moves = was.moves;
-    },
-  });
+  dropped = [];
+  return () => {
+    ({ form, added, dropped } = was);
+    book.moves = was.moves;
+  };
 }
 </script>
 
@@ -681,7 +761,7 @@ function discard() {
 
 <PageHeader title="Protection">
   {#snippet actions()}
-    <Button size="sm" variant="ghost" onpointerenter={() => warmHistory(sk)} onfocus={() => warmHistory(sk)} onclick={() => (historyOpen = true)}><Icon name="clock" size={15} />History</Button>
+    <Button view size="sm" variant="ghost" onpointerenter={() => warmHistory(sk)} onfocus={() => warmHistory(sk)} onclick={() => (historyOpen = true)}><Icon name="clock" size={15} />History</Button>
   {/snippet}
 </PageHeader>
 
@@ -699,7 +779,7 @@ function discard() {
             type="button"
             role="radio"
             aria-checked={on}
-            disabled={!!strictUntil}
+            disabled={!!strictUntil || locked()}
             tabindex={on || (!shownLevel && !i) ? 0 : -1}
             class="flex flex-col gap-1 rounded-lg border p-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring {on ? 'border-foreground/70 bg-foreground/[0.06]' : 'border-border bg-card'} {strictUntil ? '' : `cursor-pointer motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:active:scale-[0.98] ${on ? '' : '[@media(hover:hover)]:hover:bg-muted/60'}`}"
             onclick={() => pickLevel(p.id)}
@@ -737,7 +817,7 @@ function discard() {
               min={0}
               max={DIFFICULTIES.length - 1}
               step={1}
-              disabled={!!strictUntil}
+              disabled={!!strictUntil || locked()}
               thumbLabel="Puzzle difficulty"
             />
           </div>
@@ -775,6 +855,12 @@ function discard() {
             {/if}
           </Menu>
         </div>
+        {#if !form.instrumentation && form.behavior === "off" && !strictUntil}
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-border py-2 ps-4 pe-2 text-sm">
+            <p class="flex min-w-0 items-center gap-2.5 text-pretty"><Icon name="alert" size={15} class="shrink-0 text-warning" />Instrumentation is off, so the bot and AI agent checks don't run.</p>
+            <Button size="sm" onclick={() => (form.instrumentation = true)}>Turn on</Button>
+          </div>
+        {/if}
         {#if store.failed}
           <p class="text-sm text-destructive" role="alert">Couldn't load the rules for this key.</p>
         {/if}
@@ -788,37 +874,13 @@ function discard() {
     </div>
   </section>
 
-  {#if dirty || justSaved}
-    <div data-save-bar class="sticky bottom-[5.25rem] z-40 h-0 w-full max-w-md self-center {details.id ? 'xl:me-[30rem] xl:self-end 2xl:me-[34rem]' : ''}">
-    <div
-      bind:this={bar}
-      class="mt-2 flex items-center gap-2 rounded-xl bg-popover py-2 ps-4 pe-2 text-sm text-popover-foreground shadow-overlay"
-      role="status"
-      in:lift={{ y: 6, duration: 120 }}
-      out:lift={{ y: 6, duration: 120 }}
-    >
-      {#if dirty}
-        <span class="me-auto flex min-h-9 min-w-0 flex-col justify-center">
-          <span>Unsaved changes</span>
-          {#if diffText}<span class="text-xs text-pretty text-muted-foreground tabular-nums">{diffText}</span>{/if}
-        </span>
-        <Button variant="ghost" size="sm" disabled={saving} onclick={discard}>Discard</Button>
-        <Button variant="primary" size="sm" loading={saving} onclick={save}>Save changes</Button>
-      {:else}
-        <span class="flex min-h-9 items-center gap-2.5">
-          <Icon name="check" size={16} class="shrink-0 text-success-ink" />
-          Protection settings saved
-        </span>
-      {/if}
-    </div>
-    </div>
-  {/if}
+  <SaveBar bind:this={saveBar} bind:undo bind:note class={details.id ? "xl:me-[30rem] 2xl:me-[34rem]" : ""} {dirty} {items} detail={diffText} error={failure} {saving} onsave={save} ondiscard={discard} />
 </div>
 
 <RuleHistory bind:open={historyOpen} siteKey={sk} lists={store.lists} onrestored={store.reload} />
 
 <ChoiceHint />
-<RuleDetails {groups} {settings} activity={store.activity} {countOf} draft={{ dirty, saving, save, discard }} />
+<RuleDetails {groups} {settings} activity={store.activity} {countOf} draft={{ dirty, error: failure, saving, save, note, undo: undo && saveBar.restore, discard: () => saveBar.discard() }} />
 {#if listing}
   <ListFormDialog kind="ip" onclose={() => (listing = false)} onsaved={(id) => navigate({ view: "key", siteKey: sk, tab: "lists", id })} />
 {/if}

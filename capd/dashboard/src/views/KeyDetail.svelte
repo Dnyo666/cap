@@ -1,15 +1,23 @@
 <script>
 import { onMount, untrack } from "svelte";
-import { Button, Empty, toast } from "../components/cap/index.js";
+import { Failed, toast } from "../components/cap/index.js";
+import Locked from "../components/cap/Locked.svelte";
 import { dismissToast } from "../components/ui/toast.svelte.js";
 import { recheck, watchReuse } from "../lib/ahead.js";
 import { loadRuleNames } from "../lib/catalog.svelte.js";
+import { here } from "../lib/me.svelte.js";
 import { failed, loaded, pageId, pull } from "../lib/pages.svelte.js";
 import { app, holdPlace, pageHref } from "../lib/state.svelte.js";
 import BlockHost from "./accounts/BlockHost.svelte";
 import { loadCustomSignals } from "./accounts/custom-signals.js";
 import { GROUP_KINDS } from "./accounts/directory.js";
-import { accountsOn, DIRECTORY_KINDS, keyTab, movedTo } from "./keyTabs.js";
+import {
+  accountsOn,
+  DIRECTORY_KINDS,
+  keyTab,
+  movedTo,
+  viewOnly,
+} from "./keyTabs.js";
 
 const page = $derived(keyTab(app.route.tab));
 const kind = $derived(
@@ -85,6 +93,18 @@ $effect(() => {
   if (!loaded[tab]) pull(tab);
 });
 
+$effect.pre(() => {
+  here.siteKey = app.key?.siteKey ?? app.route.siteKey;
+});
+
+const LOCKS = new Set([
+  "protection",
+  "lists",
+  "configuration",
+  "account-settings",
+]);
+const locked = $derived(LOCKS.has(page) && viewOnly(page, app.key?.siteKey));
+
 let signalsFor = null;
 $effect(() => {
   const sk = app.key?.siteKey;
@@ -105,12 +125,7 @@ $effect(() => {
 
 {#snippet notLoaded(retry)}
   <div class="flex flex-1 items-center justify-center p-6">
-    <Empty art="offline" title="Couldn't load this page">
-      Check your connection, then try again.
-      {#snippet action()}
-        <Button onclick={retry}>Try again</Button>
-      {/snippet}
-    </Empty>
+    <Failed what="this page" error="Check your connection, then try again." onretry={retry} />
   </div>
 {/snippet}
 
@@ -125,7 +140,7 @@ $effect(() => {
       class="flex flex-1 flex-col {app.next ? 'pointer-events-none' : ''}"
       hidden={lost}
     >
-      <View {kind} />
+      <Locked when={locked}><View {kind} /></Locked>
     </div>
   {:else if failed[tab]}
     {@render notLoaded(() => retry(tab))}

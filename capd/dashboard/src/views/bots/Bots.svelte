@@ -4,21 +4,13 @@ const kept = new Map();
 
 <script>
 import { tick, untrack } from "svelte";
-import {
-  Button,
-  Drawer,
-  Empty,
-  Icon,
-  PageHeader,
-  RangePicker,
-  Tag,
-  toast,
-} from "../../components/cap/index.js";
+import { Button, Drawer, Empty, Failed, Icon, PageHeader, RangePicker, Tag, toast } from "../../components/cap/index.js";
 import { Card } from "../../components/ui/index.js";
 import { api, qs } from "../../lib/api.js";
 import { compact } from "../../lib/format.js";
 import { app, navigate, pageQuery, setQuery } from "../../lib/state.svelte.js";
 import { noteVisit } from "../../lib/visits.js";
+import { setup } from "../../polish/first-run/setup.svelte.js";
 import { EVENT_VIEWS } from "../keyTabs.js";
 import PageTabs from "../PageTabs.svelte";
 import BlockBot from "./BlockBot.svelte";
@@ -142,7 +134,7 @@ const load = async () => {
   }
   if (!data) return;
   ({ range, custom } = shown);
-  toast.error(`Couldn't load the bots: ${error}`);
+  toast.error(`Couldn't load the signal clusters: ${error}`);
 };
 load();
 
@@ -288,7 +280,7 @@ const keys = (e) => {
 };
 </script>
 
-<PageHeader title="Bots">
+<PageHeader title="Signal clusters">
   {#snippet nav()}<span class="flex self-stretch max-md:hidden"><PageTabs items={EVENT_VIEWS} label="Events" /></span>{/snippet}
   {#snippet actions()}
     <RangePicker
@@ -307,28 +299,21 @@ const keys = (e) => {
 </PageHeader>
 <div class="overflow-x-auto border-b border-border px-2 md:hidden"><PageTabs items={EVENT_VIEWS} label="Events" compact /></div>
 
-<div class="flex flex-col gap-4 px-4 pt-5 pb-12 md:px-5">
+<div class="flex flex-1 flex-col gap-4 px-4 pt-5 pb-12 md:px-5">
   {#if error && !data}
-    <Empty art="offline" title="Couldn't load the bots">
-      {error}
-      {#snippet action()}<Button size="sm" aria-busy={loading} onclick={load}>Try again</Button>{/snippet}
-    </Empty>
+    <Failed what="the signal clusters" error={error} onretry={load} />
   {:else if data?.storage === "redis" || data?.storage === "off"}
-    <Empty art="signals" title="Bots need stored events">
-      {data.storage === "off" ? "Analytics are off, so Cap isn't recording events." : "Cap is only counting totals, so it can't tell bots apart."}
-      {#snippet action()}<Button size="sm" onclick={() => navigate({ view: "settings", section: "analytics" })}>Open storage settings</Button>{/snippet}
-    </Empty>
-  {:else if data && !bots.length}
-    <Empty art="signals" title="No bots {long}">
-      {#snippet action()}{#if custom || range !== "90d"}<Button size="sm" aria-busy={loading} onpointerenter={() => peekRange("90d")} onfocus={() => peekRange("90d")} onclick={() => setRange("90d")}>Show past 90 days</Button>{/if}{/snippet}
+    <Empty art="signals" title="Signal clusters need stored events">
+      {data.storage === "off" ? "Analytics are off, so Cap isn't recording events." : "Cap is only counting totals, so it can't group attempts by signal."}
+      {#snippet action()}<Button onclick={() => navigate({ view: "settings", section: "analytics" })}>Open storage settings</Button>{/snippet}
     </Empty>
   {:else}
-    <Card variant="layered" class="@container min-w-0" style={data && bots.every(isStopped) ? "--action: 0px" : undefined} aria-busy={loading} role="region" aria-label="Bots">
-      {#each data ? groups : [{ title: "Bots", bots: [] }] as group, i (group.title)}
+    <Card variant="layered" class="@container min-w-0" style={data && bots.every(isStopped) ? "--action: 0px" : undefined} aria-busy={loading} role="region" aria-label="Signal clusters">
+      {#each groups.length ? groups : [{ title: "Signal clusters", bots: [] }] as group, i (group.title)}
         <div class="cols px-4 py-2 text-xs font-medium text-muted-foreground">
           <h2 class="text-sm {group.bots.some(getsThrough) ? 'text-destructive' : 'text-foreground'}">{group.title}</h2>
           {#if !i}
-            <span class="tells" aria-hidden="true">What gives it away</span>
+            <span class="tells" aria-hidden="true">Signals</span>
             <span class="strip" aria-hidden="true">Past 90 days</span>
             {#each [["n", "Attempts", "wide"], ["passed", "Let in", ""]] as [by, label, shown] (by)}
               <span class="{shown} text-end"><button type="button" aria-pressed={sort === by} title="Sort by {label.toLowerCase()}" class="-my-1 inline-flex cursor-pointer items-center gap-0.5 rounded-sm py-1 whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-ring {sort === by ? 'text-foreground' : '[@media(hover:hover)]:hover:text-foreground'}" onclick={() => (sort = by)}>{label}{#if sort === by}<Icon name="down" size={12} />{/if}</button></span>
@@ -336,6 +321,18 @@ const keys = (e) => {
           {/if}
         </div>
         <ul class="flex flex-col divide-y divide-border overflow-hidden rounded-lg bg-background {data ? '' : 'h-84'}" aria-label={group.title}>
+          {#if data && !bots.length}
+            <li class="cols h-14 px-4 text-sm text-muted-foreground">
+              <span>No signal clusters {long}</span>
+              <span class="tells"></span>
+              <span class="strip"></span>
+              <span class="wide text-end tabular-nums">0</span>
+              <span class="text-end tabular-nums">0</span>
+            </li>
+            {#if setup[siteKey]?.startedDone !== false && (custom || range !== "90d")}
+              <li class="grid h-40 place-items-center"><Button aria-busy={loading} onpointerenter={() => peekRange("90d")} onfocus={() => peekRange("90d")} onclick={() => setRange("90d")}>Show past 90 days</Button></li>
+            {/if}
+          {/if}
           {#each group.bots as b (b.id)}
             {@const status = STATUS[b.status]}
             {@const through = getsThrough(b)}
@@ -365,7 +362,7 @@ const keys = (e) => {
               </button>
               {#if !isStopped(b)}
                 <span class="pointer-events-none absolute inset-y-0 end-4 flex items-center">
-                  <Button size="sm" class="pointer-events-auto relative after:absolute after:-inset-y-1.5 after:-inset-x-1" aria-label="Block {b.name}" loading={stopping === b.id} onclick={() => stop(b)}>Block</Button>
+                  <Button needs="rules" size="sm" class="pointer-events-auto relative after:absolute after:-inset-y-1.5 after:-inset-x-1" aria-label="Block {b.name}" loading={stopping === b.id} onclick={() => stop(b)}>Block</Button>
                 </span>
               {/if}
             </li>
@@ -381,13 +378,13 @@ const keys = (e) => {
 <Drawer
   bind:open
   docked
-  title={bot?.name ?? "Bot"}
+  title={bot?.name ?? "Signal cluster"}
   onclose={hide}
 >
   {#snippet lead()}{#if bot}<Creature id={bot.id} size={40} blocked={isStopped(bot)} caught={caught === bot.id} alive />{/if}{/snippet}
   {#snippet actions()}
     {#if bots.length > 1 && bot}
-      {#each [[-1, "left", "Previous bot", "ArrowLeft K"], [1, "right", "Next bot", "ArrowRight J"]] as [by, icon, label, shortcut] (by)}
+      {#each [[-1, "left", "Previous cluster", "ArrowLeft K"], [1, "right", "Next cluster", "ArrowRight J"]] as [by, icon, label, shortcut] (by)}
         <Button variant="ghost" size="sm" icon aria-label={label} aria-keyshortcuts={shortcut} title={label} disabled={!bots[place + by]} onpointerenter={() => rest(bots[place + by])} onpointerleave={leave} onfocus={() => rest(bots[place + by])} onclick={() => step(by)}>
           <Icon name={icon} size={16} />
         </Button>
@@ -397,7 +394,7 @@ const keys = (e) => {
   {#if bot}
     <div data-bot-profile class="flex min-h-full flex-col">{#key bot.id}<BotProfile {bot} history={data.history} span={data.range} {siteKey} window={windowed} {range} {custom} {long} ondisguise={showDisguise} onblock={() => (blocking = bot)} onrules={load} />{/key}</div>
   {:else if data}
-    <p class="text-sm text-muted-foreground">This bot didn't show up {long}.</p>
+    <p class="text-sm text-muted-foreground">This cluster didn't show up {long}.</p>
   {/if}
 </Drawer>
 

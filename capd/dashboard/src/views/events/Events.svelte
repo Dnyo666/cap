@@ -7,6 +7,7 @@ import {
   Button,
   Checkbox,
   Empty,
+  Failed,
   Icon,
   LoadError,
   Menu,
@@ -87,7 +88,13 @@ import { ruleDraft } from "../rules/draft.svelte.js";
 import AddToListModal, { prefetchLists } from "./AddToListModal.svelte";
 import { asRule } from "./asRule.js";
 import Cell from "./Cell.svelte";
-import { columnLabel, columnsFor, defaultColumns, inOrder } from "./columns.js";
+import {
+  columnLabel,
+  columnsFor,
+  defaultColumns,
+  inOrder,
+  SHORT_FIELDS,
+} from "./columns.js";
 import EventDrawer from "./EventDrawer.svelte";
 import {
   fromView,
@@ -324,6 +331,7 @@ let custom = $state(null);
 let zoomed = $state(false);
 let live = $state(false);
 let drawerId = $state(null);
+let drawerStep = $state(null);
 let drawerKey = $state(sk);
 let drawerGroup = $state(null);
 let drawerOpen = $state(false);
@@ -613,7 +621,7 @@ async function loadBoard(again = false) {
   if (want === "map" && !worldMapOn) return;
   const entry = askBoard(want, again);
   const show = (res) => {
-    board = { view: want, outcome, rangeText, data: readBoard(want, res) };
+    board = { view: want, outcome, data: readBoard(want, res) };
   };
   if (entry.res) show(entry.res);
   const res = await entry.done;
@@ -766,13 +774,9 @@ const splitting = $derived(split !== "outcome" || style !== "bar");
 const narrowed = $derived(
   outcome !== "all" || filters.length > 0 || !!q || !!pruned,
 );
-const fresh = $derived.by(() => {
-  const s = setup[sk];
-  if (!s || s.hidden || s.startedDone || narrowed || custom || project)
-    return false;
-  const c = s.counts;
-  return !!c && c.challenges + c.solved + c.verified === 0;
-});
+const unfinished = $derived(
+  !project && setup[sk]?.startedDone === false && !setup[sk].hidden,
+);
 const summary = $derived(overview?.summary);
 const COUNTS = {
   all: (x) =>
@@ -845,12 +849,16 @@ const pickPage = (v) => {
 
 const possible = $derived(columnsFor({ people, project }));
 const withLists = $derived(!!columns?.includes("lists") || undefined);
+let namedOn = $state(false);
+$effect(() => {
+  if (rows.some((e) => e.account)) namedOn = true;
+});
 const shownColumns = $derived.by(() => {
   if (columns)
     return possible.filter(
       (id) => id === "time" || id === "event" || columns.includes(id),
     );
-  const named = rows.some((e) => e.account);
+  const named = namedOn || rows.some((e) => e.account);
   return defaultColumns({ people, project }).filter(
     (id) => id !== "user" || named,
   );
@@ -873,20 +881,35 @@ const HEADS = {
   policy: "w-px min-w-28 max-lg:hidden",
   scores: "w-px min-w-15 max-lg:hidden",
   event: "w-full",
-  visitor: "min-w-40 max-lg:hidden min-[1360px]:min-w-44",
+  visitor: "w-px min-w-50 max-lg:hidden",
 };
-const tight = $derived(shownColumns.length > 7);
-const TIGHT = {
-  visitor: "min-w-40 max-lg:hidden",
-  key: "w-px min-w-20 max-lg:hidden",
+const ASN_SIZES = [
+  ["w-64 min-[1400px]:w-76", ""],
+  ["w-44 min-[1600px]:w-76", "max-[1599px]:hidden"],
+  ["w-44 min-[1800px]:w-76", "max-[1799px]:hidden"],
+];
+const asnSize = $derived(
+  dense
+    ? ASN_SIZES[Math.min(2, Math.max(0, shownColumns.length - 6))]
+    : ["w-52", ""],
+);
+const WIDTHS = {
+  key: "min-w-40",
+  user: "min-w-52",
+  device: "min-w-48",
+  lists: "min-w-48",
+  changes: "min-w-48",
+  signals: "min-w-64",
 };
+const widthOf = (col) =>
+  WIDTHS[col] ?? (SHORT_FIELDS.has(col) ? "min-w-40" : "min-w-64");
 const seen = (col) =>
   columns
     ? "max-lg:hidden"
     : col === "location"
-      ? "max-[1359px]:hidden min-w-48"
+      ? "max-[1359px]:hidden"
       : col === "user"
-        ? "min-w-52 max-xl:hidden"
+        ? "max-xl:hidden"
         : "max-lg:hidden";
 const keyName = (id) => app.keys.find((k) => k.siteKey === id)?.name ?? id;
 const openMenu = (target) => {
@@ -1048,6 +1071,13 @@ async function goPage(i) {
 }
 
 let exporting = $state(false);
+
+const EXPORTS = [
+  ["csv", "CSV"],
+  ["ndjson", "NDJSON"],
+  ["sqlite", "SQLite", true],
+  ["duckdb", "DuckDB", true],
+];
 
 async function exportEvents(format) {
   if (exporting) return;
@@ -1854,6 +1884,7 @@ function openDrawer(id, found, from) {
   drawerKey = g?.main.site_key ?? from ?? drawerKey;
   drawerGroup = g ?? null;
   drawerId = g?.events.length > 1 ? g.main.id : id;
+  drawerStep = id;
   drawerOpen = true;
 }
 
@@ -1931,7 +1962,7 @@ const outcomeIntent = (id) => (node) => {
     data-state={selected ? "selected" : undefined}
     data-key={e.id}
     data-group={g.events.length > 1 ? g.id : undefined}
-    class="ev-row cursor-pointer {open ? 'ev-open' : ''} {picked(e.id) ? 'ev-chosen' : ''}"
+    class="ev-row cursor-pointer {open ? 'ev-open' : ''} {picked(e.id) ? 'ev-chosen' : ''} {g.timedOut ? 'ev-faded' : ''}"
     {@attach rowClick(e.id)}
 {@attach readyOnRest(e.site_key, e.id)}
     {@attach flash(g.events)}
@@ -2016,7 +2047,7 @@ const outcomeIntent = (id) => (node) => {
     {:else if col === "visitor"}
     <TableCell class="whitespace-nowrap max-lg:hidden">
       {#if who.ip && who.type !== "siteverify"}
-        <span class="flex min-w-0 flex-col">
+        <span class="flex w-42 flex-col">
           {#snippet ipButton()}
             <Value plain={people} {@attach entityHover(people && "ip", who.ip, { siteKey: who.site_key, known: { country: who.country, city: who.city, asn: who.asn, org: who.asn_org } })} field="ip" value={who.ip} text={who.ip} onfilter={filterOn} onmore={openMenu} class="self-start font-mono text-xs {who.ip.length > 20 ? 'w-[20ch] shrink-0 leading-[15.5px] text-balance break-all whitespace-normal!' : ''}" />
           {/snippet}
@@ -2040,6 +2071,7 @@ const outcomeIntent = (id) => (node) => {
     {:else if col === "location"}
     <TableCell class="whitespace-nowrap {seen(col)}">
       {@const network = who.asn_org || (who.asn ? `AS${who.asn}` : "")}
+      <div class={asnSize[0]}>
       {#if network || who.country}
         <span class="flex items-center gap-2.5">
           {#if who.asn}
@@ -2052,13 +2084,14 @@ const outcomeIntent = (id) => (node) => {
               <Value plain={people && !!who.asn} {@attach entityHover(people && "network", who.asn, { siteKey: who.site_key, known: { org: who.asn_org, country: who.country } })} field={who.asn_org ? "asn_org" : "asn"} value={who.asn_org || who.asn} text={network} onfilter={filterOn} onmore={openMenu} class="max-w-44 self-start" />
             {/if}
             {#if who.country}
-              <Value field="country" value={who.country} text={countryName(who.country)} onfilter={filterOn} onmore={openMenu} class="max-w-32 {network ? 'text-xs text-muted-foreground' : ''}" />
+              <Value field="country" value={who.country} text={countryName(who.country)} onfilter={filterOn} onmore={openMenu} class="max-w-32 {network ? 'shrink-0 text-xs text-muted-foreground' : ''} {network ? asnSize[1] : ''}" />
             {/if}
           </span>
         </span>
       {:else}
         <span class="text-faint-foreground">Unknown</span>
       {/if}
+      </div>
     </TableCell>
     {:else}
     <TableCell class="whitespace-nowrap {seen(col)}">
@@ -2073,10 +2106,10 @@ const outcomeIntent = (id) => (node) => {
   {#if !d}
     <div class="h-38"></div>
   {:else if d.failed}
-    <LoadError class="py-0" message="Couldn't load the chart." onretry={() => loadBoard()} />
-  {:else if shownView === "top" && TOP_DIMS.some(([dim]) => d[dim]?.length)}
+    <LoadError class="py-0" what="the chart" onretry={() => loadBoard()} />
+  {:else if shownView === "top"}
     <TopView data={d} limit={5} onpick={pickTop} />
-  {:else if shownView === "hours" && d.hours?.length}
+  {:else if shownView === "hours" && d.hours}
     <HourGrid
       hours={d.hours}
       color={TABS[board.outcome]?.[1]}
@@ -2085,7 +2118,7 @@ const outcomeIntent = (id) => (node) => {
         pickSlice(from, to);
       }}
     />
-  {:else if shownView === "map" && worldMapOn && d.country?.length}
+  {:else if shownView === "map" && worldMapOn && d.country && (d.country.length || !counts?.all)}
     <div class="grid items-center gap-x-8 gap-y-4 xl:grid-cols-[minmax(0,1fr)_20rem]">
       <WorldMap
         values={Object.fromEntries(d.country.map((r) => [r.value, r.n]))}
@@ -2117,7 +2150,7 @@ const outcomeIntent = (id) => (node) => {
     {#snippet trigger(props)}
       <Button {...props} variant="ghost" size="sm" class="gap-1.5 pe-1.5">
         {by ? `By ${lowerLabel(GROUPS[by].one)}` : "Group by"}
-        <Icon name="selector" size={13} class="text-muted-foreground" />
+        <Icon name="down" size={13} class="text-muted-foreground" />
       </Button>
     {/snippet}
     <DropdownMenuRadioGroup bind:value={() => by ?? "event", (v) => setGroup(v === "event" ? null : v)}>
@@ -2133,7 +2166,7 @@ const outcomeIntent = (id) => (node) => {
       <Button {...props} variant="ghost" size="sm" class="gap-1.5 pe-1.5" onpointerenter={warmMenu} onfocus={warmMenu} title={saved && dirty ? `${saved.name}, changed since you saved it` : undefined}>
         <span class="max-w-36 truncate max-sm:max-w-20">{saved?.name ?? "View"}</span>
         {#if dirty || (!saved && (splitting || kindShown !== "all"))}<span class="text-muted-foreground">edited</span>{/if}
-        <Icon name="selector" size={13} class="text-muted-foreground" />
+        <Icon name="down" size={13} class="text-muted-foreground" />
       </Button>
     {/snippet}
     <DropdownMenuRadioGroup bind:value={() => view, setView}>
@@ -2176,13 +2209,13 @@ const outcomeIntent = (id) => (node) => {
           <MenuSeparator />
         {/if}
         {#if saved && dirty}
-          <MenuItem icon="save" disabled={saving} onselect={updateView}>Save changes</MenuItem>
+          <MenuItem needs="rules" icon="save" disabled={saving} onselect={updateView}>Save changes</MenuItem>
           <MenuItem icon="undo" onselect={() => pickView(saved)}>Undo changes</MenuItem>
         {/if}
-        <MenuItem icon="plus" disabled={saving} onselect={() => (naming = true)}>Save as {saved ? "new preset" : "preset"}</MenuItem>
+        <MenuItem needs="rules" icon="plus" disabled={saving} onselect={() => (naming = true)}>Save as {saved ? "new preset" : "preset"}</MenuItem>
         {#if saved}
           <MenuItem icon="x" onselect={closeView}>Close preset</MenuItem>
-          <MenuItem icon="trash" danger disabled={saving} onselect={deleteView}>Delete preset</MenuItem>
+          <MenuItem needs="rules" icon="trash" danger disabled={saving} onselect={deleteView}>Delete preset</MenuItem>
         {/if}
       </MenuSub>
     {/if}
@@ -2199,9 +2232,10 @@ const outcomeIntent = (id) => (node) => {
     {/if}
     {#if !totalsOnly}
       <MenuSeparator />
-      <MenuSub label="Export" width="w-56">
-        <MenuItem disabled={exporting} onselect={() => exportEvents("csv")} hint="CSV">For spreadsheets</MenuItem>
-        <MenuItem disabled={exporting} onselect={() => exportEvents("ndjson")} hint="NDJSON">One event per line</MenuItem>
+      <MenuSub label="Export" width="w-36">
+        {#each EXPORTS.filter(([, , file]) => !file || overview?.storage !== "d1") as [format, name] (format)}
+          <MenuItem disabled={exporting} onselect={() => exportEvents(format)}>{name}</MenuItem>
+        {/each}
       </MenuSub>
     {/if}
   </Menu>
@@ -2221,7 +2255,6 @@ const outcomeIntent = (id) => (node) => {
 <PageHeader title="Events">
   {#snippet nav()}<span class="flex self-stretch max-md:hidden"><PageTabs items={EVENT_VIEWS} label="Events" /></span>{/snippet}
   {#snippet actions()}
-  {#if !fresh}
   <div class="flex items-center gap-1" role="group" aria-label="Live updates and time range">
       <Toggle size="lg" class="rounded-[calc(var(--radius)-4px)]" bind:pressed={() => live, setLive} title={live ? "Stop following new events" : "Show new events as they come in"}>
         <span class="size-2 shrink-0 rounded-full {live ? 'bg-success' : 'bg-faint-foreground'}"></span>
@@ -2242,7 +2275,6 @@ const outcomeIntent = (id) => (node) => {
         oncustom={(c) => pickSlice(c.from, c.to)}
       />
     </div>
-  {/if}
   {/snippet}
 </PageHeader>
 <div class="flex items-center border-b border-border px-2 md:hidden">
@@ -2250,14 +2282,6 @@ const outcomeIntent = (id) => (node) => {
   {#if siblings.length}<span class="shrink-0 px-2">{@render scopeSwitch()}</span>{/if}
 </div>
 
-{#if fresh}
-  <div class="grid min-h-[60vh] place-items-center px-4 md:px-5">
-    <Empty title="No events yet">
-      Events show up here as soon as the widget on your site asks for a challenge.
-      {#snippet action()}<Button size="sm" onclick={() => navigate({ view: "key", siteKey: sk, tab: "activity" })}>Finish setup</Button>{/snippet}
-    </Empty>
-  </div>
-{:else}
 <div id="evSticky" class="sticky top-12 z-10 bg-background md:top-0 md:-mt-11 md:pt-11">
 {#if pending.length && !by}
   <div class="pointer-events-none absolute inset-x-0 top-full flex justify-center pt-3">
@@ -2362,7 +2386,7 @@ const outcomeIntent = (id) => (node) => {
       </Button>
     {/if}
     {#if summary && ruleable}
-      <Button variant="ghost" size="sm" class="gap-1.5" title="Make a rule from this" onclick={makeRule}>
+      <Button needs="rules" variant="ghost" size="sm" class="gap-1.5" title="Make a rule from this" onclick={makeRule}>
         <Icon name="rules" size={14} />
         <span class={custom ? "max-2xl:sr-only" : "max-[88rem]:sr-only"}>Make a rule from this</span>
       </Button>
@@ -2374,7 +2398,7 @@ const outcomeIntent = (id) => (node) => {
 
 <div class="px-4 pt-5 pb-4 md:px-5 {failed ? 'hidden' : ''}">
   {#if !overview && !loading && !failed}
-    <LoadError class="py-0" message="Couldn't load the chart." onretry={refresh} />
+    <LoadError class="py-0" what="the chart" onretry={refresh} />
   {:else}
   <div class="pb-4 lg:hidden"><span class="flex items-center justify-between gap-2">{@render chartControls()}</span></div>
   <div class="min-h-38">
@@ -2412,9 +2436,9 @@ const outcomeIntent = (id) => (node) => {
 {#if by}
   {#if parts.Grouped && !opening}
     {#snippet nothing()}
-      <Empty title="No events match">
+      <Empty art="search" title="No events match">
         Nothing in {rangeText} matches. Remove a filter or pick a longer range.
-        {#snippet action()}{#if narrowed}<Button size="sm" onclick={resetAll}>Clear search and filters</Button>{/if}{/snippet}
+        {#snippet action()}{#if narrowed}<Button onclick={resetAll}>Clear search and filters</Button>{/if}{/snippet}
       </Empty>
     {/snippet}
     <parts.Grouped
@@ -2430,33 +2454,24 @@ const outcomeIntent = (id) => (node) => {
   {:else}
     <div class="min-h-[60vh] border-t border-border"></div>
   {/if}
-{:else if booted && !rows.length}
-      <div class="border-t border-border px-4 md:px-5">
+{:else if booted && !rows.length && (failed || totalsOnly || custom || narrowed)}
+      <div class="flex flex-1 flex-col border-t border-border px-4 md:px-5">
         {#if failed}
-          <Empty art="offline" title="Couldn't load events">
-            {failed}
-            {#snippet action()}<Button onclick={refresh}>Try again</Button>{/snippet}
-          </Empty>
+          <Failed what="events" error={failed} onretry={refresh} />
         {:else}
-        <Empty title={totalsOnly ? "Cap isn't keeping single events" : custom ? "Nothing in this slice" : narrowed ? "No events match" : "No events yet"}>
+        <Empty art={totalsOnly ? "events" : "search"} title={totalsOnly ? "Cap isn't keeping single events" : custom ? "Nothing in this slice" : "No events match"}>
           {#if totalsOnly}
             {overview?.storage === "off" ? "Cap was started with ANALYTICS=off, so it doesn't store events." : "Cap was started with ANALYTICS=redis, so it only counts totals for the overview."} Start it with ANALYTICS=duckdb or CLICKHOUSE_URL to see each event here.
-          {:else if custom}
-            Go back to the full range to see the rest.
-          {:else if narrowed}
+          {:else if !custom}
             Nothing in {rangeText} matches this search. Remove a filter or pick a longer range.
-          {:else}
-            Events show up here as soon as the widget on your site asks for a challenge.
           {/if}
           {#snippet action()}
             {#if totalsOnly}
-              <Button size="sm" onclick={() => navigate({ view: "settings", section: "analytics" })}>Open storage settings</Button>
+              <Button onclick={() => navigate({ view: "settings", section: "analytics" })}>Open storage settings</Button>
             {:else if custom}
-              <Button size="sm" onclick={dropSlice}>Back to {rangeInfo.long}</Button>
-            {:else if narrowed}
-              <Button size="sm" onclick={resetAll}>Clear search and filters</Button>
+              <Button onclick={dropSlice}>Back to {rangeInfo.long}</Button>
             {:else}
-              <Button size="sm" onclick={() => navigate({ view: "key", siteKey: sk, tab: "configuration" })}>Set up the widget</Button>
+              <Button onclick={resetAll}>Clear search and filters</Button>
             {/if}
           {/snippet}
         </Empty>
@@ -2470,13 +2485,14 @@ const outcomeIntent = (id) => (node) => {
               <span class="ev-pick flex items-center">
                 <Checkbox
                   checked={pageAll}
+                  disabled={!solves.length}
                   label={pageAll ? "Clear the selection" : "Select every event on this page"}
                   onchange={pickPage}
                 />
               </span>
             </TableHead>
             {#each shownColumns as col (col)}
-              <TableHead class={(tight && TIGHT[col]) || HEADS[col] || `w-px min-w-24 ${seen(col)}`} title={col === "scores" ? "Risk score from 0 to 100" : undefined}>{columnLabel(col)}</TableHead>
+              <TableHead class={HEADS[col] || `w-px ${col === "location" ? "" : widthOf(col)} ${seen(col)}`} title={col === "scores" ? "Risk score from 0 to 100" : undefined}>{columnLabel(col)}</TableHead>
             {/each}
           </TableRow>
         </TableHeader>
@@ -2536,6 +2552,16 @@ const outcomeIntent = (id) => (node) => {
         </TableBody>
       </Table>
 
+      {#if booted && !rows.length}
+        <div class="flex flex-1 flex-col px-4 md:px-5">
+          <Empty art="events" title={unfinished || range === "all" ? "No events yet" : `No events in ${rangeInfo.long}`}>
+            {#snippet action()}
+              <Button onclick={() => navigate({ view: "key", siteKey: sk, tab: unfinished ? "activity" : "configuration" })}>{unfinished ? "Finish setup" : "Set up the widget"}</Button>
+            {/snippet}
+          </Empty>
+        </div>
+      {/if}
+
       {#if people && chosen.size && parts.Selection}
         <parts.Selection
           siteKey={sk}
@@ -2559,7 +2585,7 @@ const outcomeIntent = (id) => (node) => {
           <div class="pointer-events-auto flex items-center gap-1 rounded-xl bg-popover p-1.5 ps-3.5 text-sm text-popover-foreground shadow-overlay" role="toolbar" aria-label="Selected events">
             <span class="me-2 font-medium whitespace-nowrap tabular-nums">{n(chosen.size)} selected</span>
             <Button size="sm" variant="ghost" onclick={copyIps} disabled={!chosenIps.length}>Copy IPs</Button>
-            <Button size="sm" variant="ghost" onclick={addChosen} onpointerenter={prefetchLists} onfocus={prefetchLists} disabled={!chosenIps.length}>Add IPs to list</Button>
+            <Button needs="rules" size="sm" variant="ghost" onclick={addChosen} onpointerenter={prefetchLists} onfocus={prefetchLists} disabled={!chosenIps.length}>Add IPs to list</Button>
             {#if !pageAll}<Button size="sm" variant="ghost" class="lg:hidden" onclick={() => pickPage(true)}>Select all</Button>{/if}
             <Button size="sm" variant="ghost" icon aria-label="Clear the selection" title="Clear the selection" onclick={unpick}>
               <Icon name="x" size={14} />
@@ -2568,7 +2594,7 @@ const outcomeIntent = (id) => (node) => {
         </div>
       {/if}
 
-      {#if booted}
+      {#if booted && rows.length}
       <div class="flex items-center gap-3 border-t border-border px-4 py-3 text-sm md:px-5">
         <span role="status" class="me-auto text-muted-foreground tabular-nums">
           {n(start + 1)} to {n(start + rows.length)} of {n(Math.max(total, start + rows.length))}
@@ -2590,7 +2616,6 @@ const outcomeIntent = (id) => (node) => {
         {/if}
       </div>
       {/if}
-{/if}
 {/if}
 
 {#if listing}
@@ -2617,10 +2642,10 @@ const outcomeIntent = (id) => (node) => {
   bind:open={drawerOpen}
   id={drawerId}
   solve={drawerGroup?.events.length > 1 ? drawerGroup : null}
+  step={drawerStep}
   preview={drawerGroup?.main}
   timedOut={drawerGroup?.timedOut}
   siteKey={drawerKey}
-  onmenu={openMenu}
   onopen={openDrawer}
   onstep={step}
   named={project}
@@ -2714,6 +2739,15 @@ const outcomeIntent = (id) => (node) => {
 
   :global(#evTable tr.ev-row:has(.ev-main:focus-visible) > td:first-child) {
     box-shadow: inset 2px 0 0 var(--brand);
+  }
+
+  :global(
+    #evTable
+      tr.ev-faded:not(:hover, .ev-chosen, [data-state="selected"], :focus-within)
+      > td:not(:first-child)
+      > *
+  ) {
+    opacity: 0.5;
   }
 
   :global(#evTable tr.ev-row) {

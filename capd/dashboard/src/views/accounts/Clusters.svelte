@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   Empty,
+  Failed,
   PageHeader,
   RangePicker,
   ScoreRing,
@@ -31,10 +32,11 @@ import Avatar from "./Avatar.svelte";
 import { ask, forgetAnswers, recall, warm } from "./answers.js";
 import { applyBlocks, blockSummary, openBlock } from "./blocking.svelte.js";
 import ClusterGlyph from "./ClusterGlyph.svelte";
-import { clusterName, clusterTargets, targetSummary } from "./clusters.js";
+import { clusterName, clusterTargets } from "./clusters.js";
 import { pointer } from "./directory.js";
+import { setFlag } from "./flags.svelte.js";
 import { RANGES, userName } from "./profile.js";
-import { rangeIn, setAccountRange } from "./range.svelte.js";
+import { rangeIn, rangeLong, setAccountRange } from "./range.svelte.js";
 import SelectionBar from "./SelectionBar.svelte";
 import { downloadCsv, pooled } from "./selection.js";
 
@@ -44,12 +46,6 @@ const SORTS = [
   ["size", "Largest first"],
   ["recent", "Newest first"],
 ];
-const GHOST = {
-  id: "ghost",
-  size: 24,
-  risky: 0,
-  links: { device: 1, ip: 1, email: 1 },
-};
 const sk = app.key.siteKey;
 
 let range = $state(rangeIn(RANGES));
@@ -181,14 +177,10 @@ const blockOne = async (c) => {
     return openBlock({
       siteKey: sk,
       action: "block",
+      linked: true,
       gather: async () => {
         const [found] = await members([c.id], true);
-        return (
-          found && {
-            targets: clusterTargets(found),
-            summary: targetSummary(found),
-          }
-        );
+        return found && { targets: clusterTargets(found) };
       },
       name: `all ${nf.format(c.size)} users`,
       onapplied: load,
@@ -209,15 +201,12 @@ const blockPicked = (action) => {
   openBlock({
     siteKey: sk,
     action,
+    linked: true,
     gather: async () => {
       const clusters = await members(ids, true);
       if (!clusters.length) return null;
       const targets = targetsOf(clusters);
-      const users = targets.filter((t) => t.kind === "user").length;
-      return {
-        targets,
-        summary: `This covers ${nf.format(users)} ${users === 1 ? "user" : "users"} and ${nf.format(targets.length - users)} devices and IPs.`,
-      };
+      return { targets };
     },
     name: pickedName,
     onapplied: done,
@@ -234,6 +223,19 @@ const unblockPicked = async () => {
     { onapplied: done },
   );
   busy = false;
+};
+
+const flagPicked = async () => {
+  const clusters = await members();
+  if (!clusters.length) return;
+  const users = targetsOf(clusters).filter((t) => t.kind === "user");
+  setFlag(
+    sk,
+    users,
+    true,
+    `${nf.format(users.length)} ${users.length === 1 ? "user" : "users"}`,
+  );
+  selected.clear();
 };
 
 const addPicked = async () => {
@@ -264,7 +266,7 @@ const exportPicked = async () => {
   );
 };
 
-const long = $derived(RANGES.find((r) => r.id === range)?.long);
+const long = $derived(rangeLong(range));
 const pages = $derived(Math.max(1, Math.ceil((data?.total ?? 0) / PAGE)));
 const excluded = $derived.by(() => {
   const { devices = 0, ips = 0 } = data?.skipped ?? {};
@@ -293,7 +295,7 @@ const facts = (c) => [
 <PageHeader title="Data">
   {#snippet nav()}<span class="flex self-stretch max-md:hidden"><PageTabs items={PEOPLE_KINDS} label="Data" /></span>{/snippet}
   {#snippet actions()}
-    <RangePicker value={range} ranges={RANGES} onpeek={peekRange} onchange={(r) => { range = r; page = 1; }} />
+    <RangePicker value={range} ranges={RANGES} dates onpeek={peekRange} onchange={(r) => { range = r; page = 1; }} />
   {/snippet}
 </PageHeader>
 <div class="overflow-x-auto border-b border-border px-2 md:hidden"><PageTabs items={PEOPLE_KINDS} label="Data" compact /></div>
@@ -308,29 +310,27 @@ const facts = (c) => [
   />
 {/if}
 
-<div class="flex w-full flex-col {error || !data?.rows.length ? 'px-4 pt-5 md:px-5' : ''} {selected.size ? 'pb-28' : 'pb-16'}">
+<div class="flex w-full flex-1 flex-col {error ? 'px-4 md:px-5' : ''} {selected.size ? 'pb-28' : 'pb-16'}">
   {#if error}
-    <Empty art="offline" title="Couldn't load clusters">
-      {error}
-      {#snippet action()}<Button size="sm" onclick={load}>Try again</Button>{/snippet}
-    </Empty>
-  {:else if data && !data.rows.length}
-    <div class="-mb-12 flex justify-center pt-12"><div class="-ms-[118px] -me-[76px] opacity-70"><ClusterGlyph ghost cluster={GHOST} /></div></div>
-    <Empty title="No linked users in {long}">
-      Users who share a device, an IP or an email alias show up here.
-      {#snippet action()}
-        {#if range !== "all"}<Button size="sm" onclick={() => (range = "all")}>Show all time</Button>{/if}
-      {/snippet}
-    </Empty>
+    <Failed what="clusters" error={error} onretry={load} />
   {:else}
     {#if data}
-      <div class="@container min-w-0 {loading ? 'pointer-events-none' : ''}" aria-busy={loading}>
+      <div class="@container flex min-w-0 flex-1 flex-col {loading ? 'pointer-events-none' : ''}" aria-busy={loading}>
       <div class="flex items-center gap-3 border-b border-border bg-muted px-4 py-2 text-[13px] md:-mt-11 md:px-5 md:pt-13">
-        <Checkbox label="Select every cluster on this page" checked={allPicked} indeterminate={selected.size > 0 && !allPicked} onchange={(on) => pick(rows, on)} />
+        <Checkbox label="Select every cluster on this page" disabled={!rows.length} checked={allPicked} indeterminate={selected.size > 0 && !allPicked} onchange={(on) => pick(rows, on)} />
         <p class="me-auto min-w-0 tabular-nums">{nf.format(data.total)} {data.total === 1 ? "cluster" : "clusters"}, {nf.format(data.accounts)} users</p>
         <Select size="sm" aria-label="Sort by" bind:value={sort} options={SORTS} onchange={() => (page = 1)} />
       </div>
-      <ul class="flex min-w-0 flex-col divide-y divide-border/60 border-b border-border/60">
+      {#if !data.rows.length}
+        <div class="flex flex-1 flex-col px-4 md:px-5">
+          <Empty art="clusters" title="No linked users in {long}">
+            {#snippet action()}
+              {#if range !== "all"}<Button onclick={() => (range = "all")}>Show all time</Button>{/if}
+            {/snippet}
+          </Empty>
+        </div>
+      {/if}
+      <ul class="flex min-w-0 flex-col divide-y divide-border/60 border-border/60 {data.rows.length ? 'border-b' : ''}">
         {#each rows as c (c.id)}
           {@const name = clusterName(c)}
           <li onpointerenter={() => rest(() => need(c.id))} onpointerleave={leave} class="group/cluster relative flex min-w-0 items-start gap-3 trail px-4 py-5 md:px-5 {selected.has(c.id) ? 'bg-brand/5 [@media(hover:hover)]:hover:bg-brand/8' : '[@media(hover:hover)]:hover:bg-foreground/[0.025]'}">
@@ -342,7 +342,7 @@ const facts = (c) => [
                   <span class="z-1 flex w-fit items-center ps-1">
                     {#each c.sample as s (s.account)}
                       {@const who = userName(s.label, s.account)}
-                      <a href={pageHref(`/keys/${sk}/users/${s.account}`)} class="-ms-1 rounded-full bg-background p-0.5 outline-none focus-visible:z-1 focus-visible:ring-2 focus-visible:ring-ring" title={who} aria-label={who}><Avatar text={s.label} account={s.account} /></a>
+                      <a href={pageHref(`/keys/${sk}/users/${s.account}`)} class="-ms-1 rounded-[9px] bg-background p-0.5 outline-none focus-visible:z-1 focus-visible:ring-2 focus-visible:ring-ring" title={who} aria-label={who}><Avatar text={s.label} account={s.account} /></a>
                     {/each}
                   </span>
                 {/if}
@@ -361,7 +361,7 @@ const facts = (c) => [
               }} /></div></div>
               <div class="flex items-center gap-5 @max-[880px]:self-start @max-[480px]:flex-col @max-[480px]:gap-3">
                 <ScoreRing value={c.score} label="Risk" size="md" />
-                <Button size="sm" class="z-1 min-w-18" disabled={blocking === c.id} onfocus={() => need(c.id)} aria-label="{c.block ? 'Unblock' : 'Block'} all {nf.format(c.size)}, {name}" title={blockSummary(c.block) || undefined} onclick={() => blockOne(c)}>{c.block ? "Unblock" : "Block"} all {nf.format(c.size)}</Button>
+                <Button needs="accounts" size="sm" class="z-1 min-w-18 {c.block ? '' : 'text-destructive!'}" disabled={blocking === c.id} onfocus={() => need(c.id)} aria-label="{c.block ? 'Unblock' : 'Block'} all {nf.format(c.size)}, {name}" title={blockSummary(c.block) || undefined} onclick={() => blockOne(c)}>{c.block ? "Unblock" : "Block"} all {nf.format(c.size)}</Button>
               </div>
             </div>
           </li>
@@ -395,7 +395,9 @@ const facts = (c) => [
     {busy}
     onblock={() => blockPicked("block")}
     onchallenge={() => blockPicked("challenge")}
+    onallow={() => blockPicked("allow")}
     onunblock={unblockPicked}
+    onflag={flagPicked}
     onadd={addPicked}
     onexport={exportPicked}
     onclear={() => selected.clear()}

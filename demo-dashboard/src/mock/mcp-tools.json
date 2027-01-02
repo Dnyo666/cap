@@ -84,7 +84,7 @@
         },
         {
           "name": "use_strict_for_a_while",
-          "summary": "Run a site key with the Strict default for 1 to 72 hours during an attack, without changing its saved settings.",
+          "summary": "Run a site key with the Strict default for a number of hours during an attack, without changing its saved settings.",
           "write": true
         },
         {
@@ -260,8 +260,30 @@
           "write": true
         },
         {
+          "name": "get_login_background",
+          "summary": "Read the sign-in background and image metadata."
+        },
+        {
+          "name": "update_login_background",
+          "summary": "Choose a default background, color, flag or uploaded image and set its focus.",
+          "write": true,
+          "destructive": true
+        },
+        {
+          "name": "upload_login_background",
+          "summary": "Upload a base64 image for the sign-in background.",
+          "write": true,
+          "destructive": true
+        },
+        {
+          "name": "remove_login_background",
+          "summary": "Remove the uploaded background image.",
+          "write": true,
+          "destructive": true
+        },
+        {
           "name": "get_change_log",
-          "summary": "Read who changed anything on this server, newest first: keys, rules, lists, blocks, webhooks, API keys and server settings."
+          "summary": "Read who changed anything on this server, newest first: keys, rules, lists, blocks, webhooks, API keys and server settings, plus dashboard sign-ins (kind signins) and failed attempts (kind failed_signins) with the IP address they came from."
         },
         {
           "name": "get_event_storage",
@@ -396,6 +418,10 @@
           "summary": "List one site key's events, newest first."
         },
         {
+          "name": "sample_events",
+          "summary": "Get the newest 100 events in each of 12 equal parts of a time range."
+        },
+        {
           "name": "get_event",
           "summary": "Read one event with every signal Cap recorded for it."
         },
@@ -469,7 +495,7 @@
         },
         {
           "name": "create_list",
-          "summary": "Create a list in one project, optionally with entries.",
+          "summary": "Create a list in one project, optionally with entries, or with a url that Cap downloads again every few hours.",
           "write": true
         },
         {
@@ -478,7 +504,12 @@
         },
         {
           "name": "update_list",
-          "summary": "Rename a list or change its description.",
+          "summary": "Rename a list, or change its description, its url or the hours between downloads.",
+          "write": true
+        },
+        {
+          "name": "refresh_list",
+          "summary": "Download a list's url again right away.",
           "write": true
         },
         {
@@ -530,6 +561,11 @@
           "summary": "Block, challenge or unblock users, emails, devices, IPs or CIDR ranges on every key in a site key's project.",
           "write": true,
           "destructive": true
+        },
+        {
+          "name": "flag_entities",
+          "summary": "Flag users, devices or IPs to come back to later, or remove their flag with flagged: false.",
+          "write": true
         },
         {
           "name": "list_blocks",
@@ -719,6 +755,10 @@
           "summary": "Read one account by the 16-character hash from account events, with its login history, factors, trusted networks and live counters."
         },
         {
+          "name": "lookup_account_labels",
+          "summary": "Look up labels for up to 200 comma-separated account hashes in h."
+        },
+        {
           "name": "check_account_integration",
           "summary": "Check which parts of a site's account protection integration Cap has seen in the last 7 days, with a fix for each gap."
         },
@@ -818,11 +858,23 @@
         },
         {
           "name": "list_review_queue",
-          "summary": "List the accounts on a site key that need a human decision: users from the last 7 days by default whose latest takeover or abuse score is at or above the project's riskyScore, 70 by default, or who were asked for a code, with no decision yet."
+          "summary": "List the accounts on a site key that need a human decision: users from the last 7 days by default whose latest takeover, abuse or bot score is at or above the project's riskyScore, 70 by default, with no decision yet."
         },
         {
           "name": "get_review_quality",
           "summary": "For each signal and rule, how many accounts marked fraud and how many marked legit it fired on, 90 days by default, so you can see which signals and rules are noisy."
+        },
+        {
+          "name": "decide_review_accounts",
+          "summary": "Apply one decision to up to 500 visitor accounts.",
+          "write": true,
+          "destructive": true
+        },
+        {
+          "name": "undo_review_decisions",
+          "summary": "Undo the latest decision for each of up to 500 visitor account hashes.",
+          "write": true,
+          "destructive": true
         },
         {
           "name": "decide_review_account",

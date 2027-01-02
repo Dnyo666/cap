@@ -1,6 +1,13 @@
 import { pawName } from "../../../capd/src/policy/pawname.js";
 import { settingWords } from "../../../capd/src/setting-words.js";
 
+const BLOCK_NOUNS = {
+  cidr: "IP range",
+  asn: "network",
+  country: "country",
+  device: "device",
+};
+
 const quoted = (v) => `"${String(v).slice(0, 80)}"`;
 const plural = (n, one, many) =>
   `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
@@ -221,17 +228,19 @@ export const CHANGES = {
   "DELETE /keys/:siteKey/shares/:id": ["shares", () => "revoked a share link"],
   "POST /keys/:siteKey/block-ip": [
     "blocks",
-    ({ body }) => `blocked the IP ${body.ip || body.value}`,
+    ({ body }) =>
+      `blocked the ${BLOCK_NOUNS[body.type] ?? "IP"} ${body.ip || body.value}`,
   ],
   "POST /keys/:siteKey/unblock-ip": [
     "blocks",
-    ({ body }) => `unblocked the IP ${body.ip || body.value}`,
+    ({ body }) =>
+      `unblocked the ${BLOCK_NOUNS[body.type] ?? "IP"} ${body.ip || body.value}`,
   ],
   "POST /keys/:siteKey/blocks": ["blocks", blocksEntry],
   "POST /keys/:siteKey/bots/:id/blocks": [
     "blocks",
     ({ body, res }) =>
-      `${body.action === "unblock" ? "unblocked" : "blocked"} ${plural(res.applied, ...SOURCES[body.by])} a bot used`,
+      `${body.action === "unblock" ? "unblocked" : "blocked"} ${plural(res.applied, ...SOURCES[body.by])} a signal cluster used`,
   ],
   ...webhooks("/keys/:siteKey/webhooks", ""),
   ...webhooks("/settings/webhooks", " on this server"),
@@ -343,7 +352,20 @@ export const CHANGES = {
     ({ apiKey }) => `deleted the API key ${quoted(apiKey.name)}`,
   ],
   "PUT /settings/headers": ["settings", () => "changed the location headers"],
-  "PUT /settings/server": ["settings", () => "changed the network settings"],
+  "PUT /settings/server": [
+    "settings",
+    ({ body }) => {
+      if (body.auditDays !== undefined)
+        return body.auditDays
+          ? `set the audit log to be kept for ${body.auditDays} days`
+          : "set the audit log to be kept forever";
+      if ("ipListHours" in body || "ipListUpdates" in body)
+        return "changed how the VPN, datacenter and Tor lists are downloaded";
+      if ("disposableHours" in body || "disposableUpdates" in body)
+        return "changed how the temporary email list is downloaded";
+      return "changed the network settings";
+    },
+  ],
   "PUT /settings/proxy-auth": [
     "access",
     () => "changed the sign-in proxy settings",

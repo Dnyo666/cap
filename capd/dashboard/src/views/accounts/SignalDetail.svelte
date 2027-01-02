@@ -4,6 +4,7 @@ import { pawName } from "../../../../src/policy/pawname.js";
 import {
   Button,
   Empty,
+  Failed,
   Menu,
   MenuItem,
   MenuLabel,
@@ -13,7 +14,7 @@ import {
 } from "../../components/cap/index.js";
 import Icon from "../../components/Icon.svelte";
 import { CopyButton, SlidingTabs } from "../../components/ui/index.js";
-import { api, qs } from "../../lib/api.js";
+import { api, qs, spanOf } from "../../lib/api.js";
 import { ruleLabel } from "../../lib/catalog.svelte.js";
 import { ago, compact } from "../../lib/format.js";
 import { countryName } from "../../lib/geo.js";
@@ -46,7 +47,7 @@ import {
   topScore,
   userName,
 } from "./profile.js";
-import { rangeIn, setAccountRange } from "./range.svelte.js";
+import { rangeIn, rangeLong, setAccountRange } from "./range.svelte.js";
 import SignalTuning from "./SignalTuning.svelte";
 
 const siteKey = app.key.siteKey;
@@ -154,7 +155,7 @@ const blockAll = (entity) =>
         { field: "flag", op: "eq", value: data.flag },
       ],
     },
-    range,
+    range: spanOf(range),
     note: `Fired ${data.name}`,
     onapplied: load,
   });
@@ -199,7 +200,7 @@ async function removeCustom() {
   go(`/keys/${siteKey}/account-settings?section=checks`);
 }
 
-const rangeLong = $derived(RANGES.find((r) => r.id === held)?.long);
+const long = $derived(rangeLong(held));
 const rangeFilter = $derived(`range:${held}`);
 const explore = () => drill([`flag:${data.flag}`, rangeFilter]);
 const signalHref = (s) => pageHref(`/keys/${siteKey}/signals/${s.id}`);
@@ -345,20 +346,20 @@ const deviceRings = $derived(ringsVary(data?.devices ?? []));
     {#if data?.override?.off || custom?.enabled === false}<span class="text-muted-foreground max-sm:hidden" role="status">Turned off</span>{/if}
   {/snippet}
   {#snippet actions()}
-    <RangePicker value={range} ranges={RANGES} onpeek={peekRange} onchange={(r) => (range = r)} />
+    <RangePicker value={range} ranges={RANGES} dates onpeek={peekRange} onchange={(r) => (range = r)} />
       <Menu width="w-64">
         {#snippet trigger(props)}
           <Button onpointerenter={() => custom && editorLists()} onfocus={() => custom && editorLists()} {...props} disabled={!data} size="md" class="pe-3 max-sm:px-2 @max-2xl/header:px-2" aria-label="Actions"><span class="max-sm:hidden @max-2xl/header:hidden">Actions</span><Icon name="down" size={14} class="text-muted-foreground max-sm:hidden @max-2xl/header:hidden" /><Icon name="more" size={16} class="hidden max-sm:block @max-2xl/header:block" /></Button>
         {/snippet}
         {#if custom}
-          <MenuItem icon="edit" onselect={editCustom}>Edit signal</MenuItem>
-          <MenuItem icon="trash" danger onselect={removeCustom}>Delete signal</MenuItem>
+          <MenuItem needs="accounts" icon="edit" onselect={editCustom}>Edit signal</MenuItem>
+          <MenuItem needs="accounts" icon="trash" danger onselect={removeCustom}>Delete signal</MenuItem>
           <MenuSeparator />
         {/if}
         <MenuLabel>Block everyone it fired on</MenuLabel>
-        <MenuItem disabled={!fired} onselect={() => blockAll("user")}>Block users</MenuItem>
-        <MenuItem disabled={!fired} onselect={() => blockAll("device")}>Block devices</MenuItem>
-        <MenuItem disabled={!fired} onselect={() => blockAll("ip")}>Block IPs</MenuItem>
+        <MenuItem needs="accounts" disabled={!fired} onselect={() => blockAll("user")}>Block users</MenuItem>
+        <MenuItem needs="accounts" disabled={!fired} onselect={() => blockAll("device")}>Block devices</MenuItem>
+        <MenuItem needs="accounts" disabled={!fired} onselect={() => blockAll("ip")}>Block IPs</MenuItem>
       </Menu>
   {/snippet}
 </PageHeader>
@@ -419,17 +420,14 @@ const deviceRings = $derived(ringsVary(data?.devices ?? []));
   <SlidingTabs label="List" tabs={list.map((t) => ({ ...t, label: tabLabel }))} flat {value} onChange={set} pillClass="rounded-lg bg-background" activeTabClass="text-foreground" tabClass="rounded-lg px-3 py-1.5 text-sm font-medium" class="-ms-3 self-center max-w-[calc(100%+0.75rem)] gap-x-1 overflow-x-auto [scrollbar-width:none]" />
 {/snippet}
 
-<div class="mx-auto flex w-full max-w-7xl flex-col gap-4 px-4 pt-5 pb-16 md:px-5">
+<div class="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-4 px-4 pt-5 pb-16 md:px-5">
   {#if missing}
     <Empty art="signals" title="Cap doesn't have this signal">
       "{name}" isn't a signal or account reason Cap knows about.
       {#snippet action()}<Button href={pageHref(`/keys/${siteKey}/account-settings?section=checks`)}>Show all checks</Button>{/snippet}
     </Empty>
   {:else if failed && !data}
-    <Empty art="offline" title="Couldn't load this signal">
-      {failed}
-      {#snippet action()}<Button onclick={load}>Try again</Button>{/snippet}
-    </Empty>
+    <Failed what="this signal" error={failed} onretry={load} />
   {:else}
     <header class="flex min-h-11 flex-col gap-1 text-[13px]/5 text-muted-foreground">
       {#if data}
@@ -444,14 +442,8 @@ const deviceRings = $derived(ringsVary(data?.devices ?? []));
       <div {@attach holdPlace} class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div class="flex min-w-0 flex-col gap-4">
           <InsightCard title="Events" count={fired}>
-            {#if fired}
-              <ActionsChart series={data.series} range={data.range} height={132} onpick={(from, to) => drill([`flag:${data.flag}`, `window:${from}-${to}`])} />
-            {:else}
-              <Empty art="signals" title="Not seen in {rangeLong}">
-                Account events show up here once this signal fires.
-                {#snippet action()}{#if range !== "all"}<Button size="sm" onclick={() => (range = "all")}>Show all time</Button>{/if}{/snippet}
-              </Empty>
-            {/if}
+            <ActionsChart series={data.series} range={data.range} height={132} onpick={(from, to) => drill([`flag:${data.flag}`, `window:${from}-${to}`])} />
+            {#if !fired && range !== "all"}<Button size="sm" class="self-start" onclick={() => (range = "all")}>Show all time</Button>{/if}
           </InsightCard>
 
           {#if fired}
@@ -469,10 +461,10 @@ const deviceRings = $derived(ringsVary(data?.devices ?? []));
         <aside class="grid min-w-0 items-start gap-4 min-[1000px]:grid-cols-2 min-[1000px]:[&>*:last-child:nth-child(odd)]:col-span-2 xl:grid-cols-1 xl:[&>*:last-child:nth-child(odd)]:col-span-1" aria-label="Weights, rules and related signals">
           <InsightCard title="Score weights">
             {#if data.tunable}
-              <SignalTuning {siteKey} signal={data} range={held} {rangeLong} {without} {tested} {facts} onsaved={reload} />
+              <SignalTuning {siteKey} signal={data} range={held} rangeLong={long} {without} {tested} {facts} onsaved={reload} />
             {:else if custom}
               <StatStrip items={[{ label: "Takeover", value: data.weights.takeover ?? 0 }, { label: "Abuse", value: data.weights.abuse ?? 0 }]} />
-              <Button size="sm" class="self-start" onpointerenter={editorLists} onfocus={editorLists} onclick={editCustom}>Edit weights</Button>
+              <Button needs="accounts" size="sm" class="self-start" onpointerenter={editorLists} onfocus={editorLists} onclick={editCustom}>Edit weights</Button>
             {:else}
               <p class="text-[13px] text-pretty text-muted-foreground">{effect}</p>
             {/if}
@@ -503,11 +495,11 @@ const deviceRings = $derived(ringsVary(data?.devices ?? []));
                         <EntityRow href={pageHref(`/keys/${siteKey}/account-settings?section=rules`)} primary={p.name} hover={["rule", p.id]} secondary="{ACTION_LABELS[p.action] ?? p.action}{p.enabled ? '' : ', turned off'}" meta={p.events ? `matched ${compact(p.events)}` : "no matches"} />
                       {/each}
                     </EntityList>
-                    {#if data.kind === "signal"}<Button size="sm" class="mt-2 mb-1.5 self-start" onclick={createRule}>Create a rule</Button>{/if}
+                    {#if data.kind === "signal"}<Button needs="accounts" size="sm" class="mt-2 mb-1.5 self-start" onclick={createRule}>Create a rule</Button>{/if}
                   {:else}
                     <div class="flex min-h-11 items-center justify-between gap-3">
                       <p class="text-[13px] text-faint-foreground">None</p>
-                      {#if data.kind === "signal"}<Button size="sm" onclick={createRule}>Create a rule</Button>{/if}
+                      {#if data.kind === "signal"}<Button needs="accounts" size="sm" onclick={createRule}>Create a rule</Button>{/if}
                     </div>
                   {/if}
                   {#if data.policies.matched.length}

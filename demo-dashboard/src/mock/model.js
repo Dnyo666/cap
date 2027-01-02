@@ -396,13 +396,13 @@ export const PLAYWRIGHT_SHELL = [
   "headless_token",
   "chrome_object_missing",
   "cdp_console_trap",
-  "signals_bot",
+  "frame_webdriver",
 ];
 const PLAYWRIGHT_CHROME = [
   "webdriver_true",
   "headless_token",
   "cdp_console_trap",
-  "signals_bot",
+  "frame_webdriver",
   "viewport_override",
 ];
 const HEADLESS_MARKS = [
@@ -572,7 +572,7 @@ export const SEED_KEYS = [
       detectAutomatedInteractions: true,
       blockAutomatedInteractions: true,
       blockAgents: "identified",
-      allowVerifiedAgents: true,
+      allowVerifiedAgents: false,
       corsOrigins: ["www.example.com", "app.example.com"],
       signalActions: { webdriver_stripped: "block" },
       requiredHeaders: ["accept-language"],
@@ -593,7 +593,7 @@ export const SEED_KEYS = [
       behavior: "report",
       blockAutomatedBrowsers: true,
       blockAgents: "off",
-      allowVerifiedAgents: true,
+      allowVerifiedAgents: false,
       corsOrigins: ["shop.example.com"],
       agentActions: { "browser-use": "block", "cdp-automation": "block" },
     },
@@ -987,7 +987,7 @@ function buildKey(def, k) {
     [["bh_linear_path", "bh_instant_press"], "stealthHigh", 3],
     [["viewport_override", "bh_warp_click"], "stealthMid", 2],
     [["geometry_quantized", "bh_center_hit"], "stealthMid", 2],
-    [["stealth_patches", "bh_linear_path"], "stealthHigh", 1.5],
+    [["chrome_runtime_forged", "bh_linear_path"], "stealthHigh", 1.5],
   ];
   for (let n = 0; n < 30; n++) {
     const [flags, cls] = pick(

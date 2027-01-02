@@ -134,7 +134,10 @@ export const EMAIL_CLASSES = [
   "lowQuality",
 ];
 export const EMAIL_ACTIONS = ["off", "flag", "challenge", "block"];
-export const ALIAS_WINDOWS = ["24h", "7d", "30d"];
+export const ALIAS_WINDOW =
+  /^([1-9]\d?h|[1-6]\d\dh|7[01]\dh|720h|[1-9]d|[12]\dd|30d)$/;
+export const aliasWindowMs = (id) =>
+  Number.parseInt(id, 10) * (id.endsWith("d") ? 86_400_000 : 3_600_000);
 export const EMAIL_SIGNALS = {
   disposable: "disposable_email_domain",
   relay: "relay_email",
@@ -204,7 +207,7 @@ export function emailConfig(raw) {
     ),
     allowDomains: domainList(c.allowDomains),
     blockDomains: domainList(c.blockDomains),
-    aliasWindow: ALIAS_WINDOWS.includes(c.aliasWindow) ? c.aliasWindow : "24h",
+    aliasWindow: ALIAS_WINDOW.test(c.aliasWindow) ? c.aliasWindow : "24h",
     onLogin: c.onLogin === true,
   };
 }
@@ -287,6 +290,7 @@ export const accountDefaults = {
   accountAttempts: 10,
   deviceAttempts: 20,
   networkBrowserAccounts: 10,
+  ipDayAccounts: 25,
   travelKm: 500,
   takeoverScore: 80,
   abuseScore: 80,
@@ -336,6 +340,7 @@ export const ACCOUNT_BOUNDS = {
   accountAttempts: [2, 1000],
   deviceAttempts: [2, 10_000],
   networkBrowserAccounts: [2, 1000],
+  ipDayAccounts: [2, 256],
   travelKm: [100, 20_000],
   takeoverScore: [30, 100],
   abuseScore: [30, 100],
@@ -368,6 +373,7 @@ export const CHECK_THRESHOLDS = [
   "accountAttempts",
   "deviceAttempts",
   "networkBrowserAccounts",
+  "ipDayAccounts",
   "travelKm",
   "takeoverScore",
   "abuseScore",

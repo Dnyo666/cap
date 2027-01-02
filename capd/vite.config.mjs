@@ -65,7 +65,7 @@ export const bundling = {
   },
 };
 
-const BUDGET_KB = { index: 205, login: 95, share: 160 };
+const BUDGET_KB = { index: 215, login: 100, share: 165 };
 
 const publicPages = () => ({
   name: "public-pages",

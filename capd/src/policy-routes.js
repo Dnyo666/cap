@@ -67,21 +67,28 @@ import {
 import { gateOverview } from "./gate-events.js";
 import { coversProject, scopeGuard } from "./guards.js";
 import { attachLists, EVENT_SCOPE, keyLists } from "./insight-routes.js";
+import { mailReady } from "./mail/index.js";
 import { publicOrigin } from "./oauth.js";
+import { canSeeLists, reachesKeys } from "./people/access.js";
 import { unmapIpv4 } from "./policy/address.js";
 import { isIp } from "./policy/ip.js";
 import {
   addItems,
   createList,
   deleteList,
+  download,
   ENTRY_KINDS,
   entityListCounts,
+  fillList,
   getList,
+  isKeyList,
   LIST_KINDS,
   listLists,
   projectLists,
   refreshDisposableList,
+  refreshList,
   removeItems,
+  setListUrl,
   updateList,
 } from "./policy/lists.js";
 import { currentRevision } from "./policy/revisions.js";
@@ -137,7 +144,7 @@ const addedBy = (actor) =>
       : "dashboard";
 
 const unscopedOnly = ({ scope, set }) => {
-  if (!scope?.siteKeys) return;
+  if (reachesKeys(scope)) return;
   set.status = 403;
   return {
     success: false,
@@ -292,6 +299,33 @@ const itemSchema = t.Object({
   ttl: t.Optional(t.Number({ minimum: 0, maximum: 315_360_000 })),
   note: t.Optional(t.String({ maxLength: 200 })),
 });
+
+const listUrl = {
+  url: t.Optional(
+    t.String({
+      pattern: "^(https?://[^\\s@]+)?$",
+      maxLength: 2048,
+      description:
+        "Where to download entries from, as text with one entry per line or as JSON with a prefixes array, like the files search engines publish for their crawlers. Cap downloads it again every few hours and replaces only the entries that came from it. Empty stops the downloads and keeps the entries",
+    }),
+  ),
+  hours: t.Optional(
+    t.Integer({
+      minimum: 1,
+      maximum: 8760,
+      description: "Hours between downloads of url. 24 unless you set it",
+    }),
+  ),
+};
+
+const noDownload = (set, message) => {
+  set.status = 400;
+  return {
+    success: false,
+    field: "url",
+    error: `Couldn't download the list: ${message}.`,
+  };
+};
 
 const keyScope = async ({ siteKey }) =>
   (await keyExists(siteKey)) ? siteKey : null;
@@ -714,28 +748,37 @@ export const policyRoutes = new Elysia({
   )
   .get(
     "/policy/catalog",
-    () => ({
-      fields: RULE_FIELDS,
-      ops: OPS,
-      actions: ACTIONS,
-      signals: SIGNAL_GROUPS,
-      defaultOff: [...DEFAULT_OFF_SIGNALS],
-      agents: KNOWN_AGENTS,
-      signedAgents: [...SIGNED_AGENTS],
-      risk: {
-        weights: BEHAVIOR_WEIGHTS,
-        weakCap: WEAK_CAP,
-        threshold: DEFAULT_BEHAVIOR_THRESHOLD,
-      },
-      listKinds: ENTRY_KINDS,
-      webhookTriggers: WEBHOOK_TRIGGERS,
-      webhookInstanceTriggers: INSTANCE_TRIGGERS,
-      webhookDigests: WEBHOOK_DIGESTS,
-      webhookMinCounts: WEBHOOK_MIN_COUNTS,
-      webhookServices: Object.entries(WEBHOOK_SERVICES).map(
-        ([id, { name, blurb, fields }]) => ({ id, name, blurb, fields }),
-      ),
-    }),
+    async () => {
+      const mailOn = await mailReady();
+      return {
+        fields: RULE_FIELDS,
+        ops: OPS,
+        actions: ACTIONS,
+        signals: SIGNAL_GROUPS,
+        defaultOff: [...DEFAULT_OFF_SIGNALS],
+        agents: KNOWN_AGENTS,
+        signedAgents: [...SIGNED_AGENTS],
+        risk: {
+          weights: BEHAVIOR_WEIGHTS,
+          weakCap: WEAK_CAP,
+          threshold: DEFAULT_BEHAVIOR_THRESHOLD,
+        },
+        listKinds: ENTRY_KINDS,
+        webhookTriggers: WEBHOOK_TRIGGERS,
+        webhookInstanceTriggers: INSTANCE_TRIGGERS,
+        webhookDigests: WEBHOOK_DIGESTS,
+        webhookMinCounts: WEBHOOK_MIN_COUNTS,
+        webhookServices: Object.entries(WEBHOOK_SERVICES).map(
+          ([id, { name, blurb, fields, mail }]) => ({
+            id,
+            name,
+            blurb,
+            fields,
+            ...(mail && !mailOn && { off: true }),
+          }),
+        ),
+      };
+    },
     { detail: { tags: ["Rules"] } },
   )
   .get(
@@ -743,19 +786,27 @@ export const policyRoutes = new Elysia({
     async ({ scope, query, set }) => {
       if (query.project) {
         const project = await projectOf(query.project);
-        if (!scope?.siteKeys || (await coversProject(scope, project)))
+        if (
+          !scope?.siteKeys ||
+          ((await canSeeLists(scope, project)) &&
+            (reachesKeys(scope) || (await coversProject(scope, project))))
+        )
           return projectLists(project);
         set.status = 403;
         return {
           success: false,
-          error:
-            "Forbidden. This API key is not scoped to every key in this project.",
+          error: "Forbidden. This needs access to every key in this project.",
         };
       }
       const lists = await listLists();
       if (!scope?.siteKeys) return lists;
       const covered = await Promise.all(
-        lists.map((l) => l.project && coversProject(scope, l.project)),
+        lists.map(
+          async (l) =>
+            l.project &&
+            (await canSeeLists(scope, l.project)) &&
+            (reachesKeys(scope) || (await coversProject(scope, l.project))),
+        ),
       );
       return lists.filter((_, i) => covered[i]);
     },
@@ -800,13 +851,18 @@ export const policyRoutes = new Elysia({
       } else if (await keyExists(project)) project = await projectOf(project);
       else if (!(await isEmptyProject(project)))
         return notFound(set, "Project");
-      if (scope?.siteKeys && !(await coversProject(scope, project))) {
+      if (!reachesKeys(scope) && !(await coversProject(scope, project))) {
         set.status = 403;
         return {
           success: false,
-          error:
-            "Forbidden. This API key is not scoped to every key in this project.",
+          error: "Forbidden. This needs access to every key in this project.",
         };
+      }
+      let entries;
+      try {
+        entries = body.url && (await download(body.url, body.kind));
+      } catch (e) {
+        return noDownload(set, e.message);
       }
       const id = await createList({
         project,
@@ -821,7 +877,17 @@ export const policyRoutes = new Elysia({
           error: "This project already has a list with this name",
         };
       }
-      return { ...(await addItems(id, body.items ?? [], addedBy(actor))), id };
+      const added = await addItems(id, body.items ?? [], addedBy(actor));
+      if (entries) {
+        try {
+          await fillList(id, entries);
+        } catch (e) {
+          await deleteList(id);
+          return noDownload(set, e.message);
+        }
+        await setListUrl(id, body);
+      }
+      return { ...added, id, ...(entries && { downloaded: entries.length }) };
     },
     {
       body: t.Object({
@@ -837,6 +903,7 @@ export const policyRoutes = new Elysia({
           ),
         ),
         items: t.Optional(t.Array(itemSchema, { maxItems: 10_000 })),
+        ...listUrl,
         project: t.Optional(
           t.String({
             maxLength: 64,
@@ -862,6 +929,26 @@ export const policyRoutes = new Elysia({
   .put(
     "/lists/:id",
     async ({ params, body, set }) => {
+      const [url, kind, source] = await db.hmget(`list:${params.id}`, [
+        "url",
+        "kind",
+        "source",
+      ]);
+      if (body.url && (source || isKeyList(params.id))) {
+        set.status = 400;
+        return {
+          success: false,
+          field: "url",
+          error: "Cap manages this list, so it can't download entries.",
+        };
+      }
+      const moved = body.url !== undefined && body.url !== (url ?? "");
+      let entries;
+      try {
+        entries = moved && body.url && (await download(body.url, kind));
+      } catch (e) {
+        return noDownload(set, e.message);
+      }
       const res = await updateList(params.id, body);
       if (res === "duplicate") {
         set.status = 409;
@@ -870,14 +957,40 @@ export const policyRoutes = new Elysia({
           error: "This project already has a list with this name",
         };
       }
-      return res ? { success: true } : notFound(set, "List");
+      if (!res) return notFound(set, "List");
+      try {
+        if (entries) await fillList(params.id, entries);
+      } catch (e) {
+        return noDownload(set, e.message);
+      }
+      if (moved || body.hours) await setListUrl(params.id, body);
+      return { success: true };
     },
     {
       body: t.Object({
         name: t.Optional(t.String({ minLength: 1, maxLength: 80 })),
         description: t.Optional(t.String({ maxLength: 300 })),
+        ...listUrl,
       }),
       detail: { tags: ["Lists"] },
+    },
+  )
+  .post(
+    "/lists/:id/refresh",
+    async ({ params, set }) => {
+      const res = await refreshList(params.id);
+      if (!res.success) set.status = 502;
+      return res.success
+        ? res
+        : { ...res, error: `Couldn't download the list: ${res.error}.` };
+    },
+    {
+      detail: {
+        tags: ["Lists"],
+        summary: "Download a list again",
+        description:
+          "Downloads the list's url now instead of waiting for the next time. If it fails, the entries stay as they were.",
+      },
     },
   )
   .delete(
@@ -1484,6 +1597,10 @@ export const policyRoutes = new Elysia({
           .slice(0, 200),
       ),
     {
+      query: t.Object({
+        h: t.Optional(t.String()),
+        profile: t.Optional(t.String()),
+      }),
       detail: {
         tags: ["Accounts"],
         summary: "Account labels",

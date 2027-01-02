@@ -7,7 +7,8 @@ import {
 } from "../../lib/catalog.svelte.js";
 import { ago, compact, when } from "../../lib/format.js";
 import { countryNames } from "../../lib/geo.js";
-import { app, navigate, openEvents, swap } from "../../lib/state.svelte.js";
+import { can, managesProject, me } from "../../lib/me.svelte.js";
+import { app, navigate, openEvents } from "../../lib/state.svelte.js";
 import {
   copy,
   eventPeek,
@@ -24,6 +25,7 @@ import { deviceName } from "../../views/accounts/profile.js";
 import { FILTER_LABELS, filterValueLabel } from "../../views/events/labels.js";
 import {
   accountsOn,
+  canOpen,
   isAccountTab,
   KEY_TABS,
   keyTab,
@@ -105,7 +107,7 @@ const TAB_WORDS = {
   activity: "dashboard, home, stats, chart, countries, world map, traffic",
   events:
     "logs, activity log, requests, export events, csv, explore, saved views",
-  bots: "named bots, who is attacking",
+  bots: "bots, named bots, who is attacking",
   protection: "firewall, waf, security, bots",
   accounts: "accounts, account takeover",
   "account-settings":
@@ -127,11 +129,18 @@ const TAB_WORDS = {
 };
 
 const SECTIONS = [
-  ["security", "Default protection", "shield", "rules difficulty"],
+  ["security", "Defaults", "shield", "challenges rules difficulty"],
   ["ipdata", "Visitor location", "mapPin", "geoip, country, asn"],
-  ["analytics", "Data and storage", "database", "storage, clickhouse, disk"],
+  ["analytics", "Event storage", "database", "data, clickhouse, disk"],
   ["widget", "Widget files", "package", "assets, cdn, self host"],
-  ["proxy", "Proxy sign-in", "login", "sso, oidc, auth, team, team members"],
+  [
+    "method",
+    "Sign-in",
+    "login",
+    "users, sso, oidc, oauth, google, github, proxy, passkey, admin key, magic link, email code, 2fa",
+  ],
+  ["users", "Users", "user", "people, team, team members, invite, roles"],
+  ["email", "Email", "mail", "smtp, resend, postmark, send email"],
   [
     "webhooks",
     "Webhooks",
@@ -140,20 +149,48 @@ const SECTIONS = [
   ],
   ["api", "API keys", "key", "api key, api token, access token, rest"],
   ["mcp", "MCP", "code", "claude code, cursor, codex, connect an agent"],
-  ["network", "Network", "server", "private addresses, localhost"],
-  ["sessions", "Sign-in sessions", "lock", "devices, logout, logged in, login"],
+  ["addresses", "Private addresses", "server", "localhost, webhooks, feeds"],
+  ["agents", "Signed AI agents", "zap", "web bot auth, hostnames"],
+  ["iplists", "VPN and datacenter IPs", "server", "tor, proxy, hosting, list"],
+  ["emails", "Temporary emails", "mail", "disposable, throwaway, list"],
+  [
+    "sessions",
+    "Signed-in browsers",
+    "lock",
+    "sessions, devices, logout, logged in, login",
+  ],
+  [
+    "active-sessions",
+    "All sessions",
+    "monitor",
+    "active, all users browsers sign out",
+  ],
   [
     "appearance",
     "Appearance",
     "sun",
-    "theme, login background, pride flag, chart colors",
+    "login background, pride flag, chart colors, map style",
   ],
   ["transfer", "Backup", "archive", "export settings, import, restore, json"],
-  ["about", "About", "info", "version, update, upgrade, updates"],
+  ["about", "Updates", "info", "version, update, upgrade, updates"],
   ["audit", "Audit log", "clock", "history, changes, who, logs"],
 ];
 
+const OWN_SETTINGS = new Set(["sessions", "api", "mcp"]);
+
 const SETTINGS = [
+  [
+    "method",
+    "Require two-factor codes",
+    "passcode",
+    "2fa, mfa, force everyone, enforce",
+  ],
+  [
+    "method",
+    "Stay signed in for",
+    "clock",
+    "session length, timeout, expire, sign out",
+  ],
   [
     "security",
     "Challenges per visitor",
@@ -191,12 +228,8 @@ const SETTINGS = [
     "database",
     "log challenges, logging",
   ],
-  [
-    "analytics",
-    "DuckDB memory and threads",
-    "database",
-    "ram, cpu, memory limit",
-  ],
+  ["analytics", "DuckDB memory", "database", "ram, memory limit"],
+  ["analytics", "DuckDB threads", "database", "cpu"],
 ];
 
 const KEY_SECTIONS = [
@@ -229,14 +262,14 @@ const KEY_SECTIONS = [
   [
     "configuration",
     "access",
-    "Access",
-    "origins, domains, allowed websites, rate limit, cors, hostnames, curl",
+    "Request limits",
+    "access, origins, domains, allowed websites, rate limit, cors, hostnames, curl",
   ],
   [
     "configuration",
     "puzzle",
     "Puzzle",
-    "difficulty, hashwx, sha256, rsw, proof of work, too slow, solve time",
+    "difficulty, hashwx, sha256, rsw, proof of work, too slow",
   ],
   [
     "configuration",
@@ -276,8 +309,16 @@ const KEY_SECTIONS = [
     "Connectors",
     "integrations, clerk, stripe",
   ],
+  [
+    "project",
+    "users",
+    "Who has access",
+    "users, people, team, members, invite, roles, permissions",
+  ],
   ["project", "webhooks", "Webhooks", "alerts, slack, discord, notifications"],
-  ["project", "sync", "Feeds and syncing", "feeds, mirror, push, import list"],
+  ["project", "sync", "Feeds", "import list, ban feed, spamhaus"],
+  ["project", "syncing", "Syncing", "mirror, push endpoint, sync api"],
+  ["project", "agent", "MCP URL", "connect an agent, claude, codex, cursor"],
 ];
 
 const SECTION_HINTS = {
@@ -303,6 +344,7 @@ const toPage = (to) => ({ to, run: () => navigate(to) });
 const tabsOf = (key) =>
   KEY_TABS.filter(
     (t) =>
+      canOpen(t.id, key.siteKey) &&
       (!isAccountTab(t.id) || accountsOn(key.siteKey)) &&
       (t.id !== "gate" || key.gate),
   );
@@ -458,7 +500,12 @@ export function buildCommands() {
 
   if (key)
     for (const [t, id, label, keywords] of KEY_SECTIONS) {
-      if (isAccountTab(t) && !accountsOn(key.siteKey)) continue;
+      if (
+        !canOpen(t, key.siteKey) ||
+        (isAccountTab(t) && !accountsOn(key.siteKey)) ||
+        (id === "users" && !managesProject(projectOf(key.siteKey)?.id))
+      )
+        continue;
       list.push({
         id: `section:${t}:${id}`,
         group: "Go to",
@@ -476,7 +523,9 @@ export function buildCommands() {
       });
     }
 
-  for (const [id, title, icon, words] of SECTIONS)
+  for (const [id, title, icon, words] of SECTIONS) {
+    if (!me.admin && !OWN_SETTINGS.has(id)) continue;
+    if (id === "active-sessions" && !me.person) continue;
     list.push({
       id: `settings:${id}`,
       group: "Instance settings",
@@ -485,21 +534,12 @@ export function buildCommands() {
       keywords: words,
       shortcut: id === "api" ? ["G", "A"] : undefined,
       deep: true,
-      current:
-        app.route.view === "settings" &&
-        (app.route.section ?? "security") === id,
-      run: () => {
-        const el =
-          app.route.view === "settings" &&
-          document.getElementById(`settings-${id}`);
-        if (!el) return navigate({ view: "settings", section: id });
-        swap(`/settings/${id}`);
-        app.route = { view: "settings", section: id };
-        el.scrollIntoView({ block: "start" });
-      },
+      current: app.route.view === "settings" && app.route.section === id,
+      ...toPage({ view: "settings", section: id }),
     });
+  }
 
-  for (const [section, label, icon, words] of SETTINGS)
+  for (const [section, label, icon, words] of me.admin ? SETTINGS : [])
     list.push({
       id: `setting:${label}`,
       group: "Instance settings",
@@ -522,17 +562,18 @@ export function buildCommands() {
         run: () => openEvents([`outcome:${id}`], key.siteKey),
       });
 
-  list.push({
-    id: "action:create-key",
-    group: "Actions",
-    label: "Create site key",
-    icon: "plus",
-    keywords: "new key, new site key, add key, add site, new website",
-    shortcut: ["C"],
-    run: () => {
-      app.createKeyOpen = true;
-    },
-  });
+  if (can("keys", 2, key?.siteKey) && can("secrets", 1, key?.siteKey))
+    list.push({
+      id: "action:create-key",
+      group: "Actions",
+      label: "Create site key",
+      icon: "plus",
+      keywords: "new key, new site key, add key, add site, new website",
+      shortcut: ["C"],
+      run: () => {
+        app.createKeyOpen = true;
+      },
+    });
   if (key) {
     const full = app.key?.siteKey === key.siteKey ? app.key : key;
     if (full.config) list.push(strictCommand(full));
@@ -741,7 +782,7 @@ export function poolCommands(pool) {
   if (!siteKey) return [];
   const out = pool.bots.map((b) => ({
     id: `bot:${b.id}`,
-    group: "Bots",
+    group: "Signal clusters",
     label: b.name,
     hint: `${compact(b.n)} ${b.n === 1 ? "attempt" : "attempts"}`,
     icon: "bot",

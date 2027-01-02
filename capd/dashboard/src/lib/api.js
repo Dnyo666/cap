@@ -93,6 +93,8 @@ export async function api(method, path, body) {
     const text = await res.text();
     const data = JSON.parse(text);
     if (res.status === 401) signOut();
+    if (data?.code === "TWO_FACTOR_NEEDED")
+      dispatchEvent(new Event("cap:two-factor"));
     if (reading && res.ok) keep?.(text);
     return data;
   } catch (e) {
@@ -104,11 +106,24 @@ export async function api(method, path, body) {
   }
 }
 
+const DATES = /^(\d+)-(\d+)$/;
+
+export const spanOf = (range) => {
+  const [, from, to] = DATES.exec(range) ?? [];
+  return to ? { from: Number(from), to: Number(to) } : range;
+};
+
+export const rangeEntries = (range) => {
+  const span = spanOf(range);
+  return span === range ? [["range", range]] : Object.entries(span);
+};
+
 export const qs = (params) => {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {
     if (v == null || v === "") continue;
-    if (Array.isArray(v)) for (const x of v) sp.append(k, x);
+    if (k === "range") for (const [n, x] of rangeEntries(v)) sp.set(n, x);
+    else if (Array.isArray(v)) for (const x of v) sp.append(k, x);
     else sp.set(k, v);
   }
   const s = sp.toString();

@@ -2,7 +2,6 @@
 import { onMount, tick } from "svelte";
 import {
   Button,
-  Dialog,
   Icon,
   LoadError,
   Menu,
@@ -20,9 +19,10 @@ import {
 } from "../../components/ui/index.js";
 import { api, qs } from "../../lib/api.js";
 import { locale } from "../../lib/locale.js";
+import { lockState } from "../../lib/locked.js";
 import { trackSections } from "../../lib/sections.svelte.js";
-import { app, loadKeys, navigate, projectOf } from "../../lib/state.svelte.js";
-import { toast, undoable } from "../../lib/ui.svelte.js";
+import { app, navigate, projectOf } from "../../lib/state.svelte.js";
+import { toast } from "../../lib/ui.svelte.js";
 import { describe } from "../../polish/key-settings/changes.js";
 import SaveBar from "../../polish/key-settings/SaveBar.svelte";
 import { calm } from "../../polish/protection/motion.js";
@@ -48,6 +48,7 @@ import RuleHistory from "../rules/RuleHistory.svelte";
 import { ACTION_LABELS, subjectOf } from "../rules/rules.js";
 import { ACCOUNT_TEMPLATES } from "../rules/templates.js";
 import Accounts from "./Accounts.svelte";
+import AccountsOffDialog from "./AccountsOffDialog.svelte";
 import Connectors from "./Connectors.svelte";
 import {
   ACCOUNT_LIMITS,
@@ -79,6 +80,7 @@ const kept = accountDraft.get(pid);
 const baseline = $derived(accountFormFrom(app.key?.config?.account));
 const rulebook = createRuleBook(sk, { kept: kept?.moves, account: true });
 const { store, book } = rulebook;
+const locked = lockState();
 let checkMoves = $state({ ...kept?.checkMoves });
 let form = $state(
   kept
@@ -89,6 +91,9 @@ let errors = $state({});
 let failure = $state("");
 let saving = $state("");
 let bar = $state();
+let saveBar = $state();
+let undo = $state(null);
+let note = $state("");
 let failing = $state(0);
 let turningOff = $state(false);
 let historyOpen = $state(false);
@@ -199,6 +204,8 @@ const NOTES = {
   high_activity_ip: (l) =>
     `${l.ipAccounts}+ accounts, most failing, or ${l.ipSendsPerHour}+ codes in an hour`,
   busy_network_browser: (l) => `${l.networkBrowserAccounts}+ accounts in a day`,
+  busy_ip: (l) => `${l.ipDayAccounts}+ accounts in a day`,
+  blocked_user_ip: () => "In the last 7 days",
   account_ring: () => "5+ linked accounts",
   signup_surge: (l) => `${l.signupSurge}+ signups in 5 minutes`,
   impossible_travel: (l) => `Over ${l.travelKm} km apart at plane speed`,
@@ -756,6 +763,13 @@ async function save() {
   failure = "";
   const sent = $state.snapshot({ form, moves: book.moves, checkMoves });
   const body = $state.snapshot(changes);
+  const before = {
+    form: accountFormFrom(app.key.config?.account),
+    moves: rulebook.beforeMoves(),
+    checks: checks
+      .filter((s) => sent.checkMoves[s.id])
+      .map((s) => [s.id, checkSaved(s)]),
+  };
   let saved = 0;
 
   const saveRules = async () => {
@@ -820,34 +834,17 @@ async function save() {
     if (error) break;
   }
   await tick();
+  if (!error)
+    undo = () => {
+      form = before.form;
+      book.moves = before.moves;
+      for (const [id, was] of before.checks) {
+        const s = checks.find((c) => c.id === id);
+        if (s) setCheck(s, was);
+      }
+    };
   saving = "";
   if (error) failure = saved ? `Only some changes were saved. ${error}` : error;
-}
-
-async function turnOff(wipe) {
-  saving = wipe ? "Deleting" : "Saving";
-  const account = { enabled: false };
-  const res = await api("PUT", `/keys/${sk}/config`, { account });
-  if (!res?.success) {
-    turningOff = false;
-    saving = "";
-    await tick();
-    failure = res?.error || "Couldn't turn off account protection";
-    return;
-  }
-  if (wipe) {
-    const gone = await api("DELETE", `/keys/${sk}/accounts/data`);
-    if (!gone?.success)
-      toast(gone?.error || "Couldn't delete account data", "error");
-  }
-  turningOff = false;
-  if (app.key?.siteKey === sk) {
-    app.key.config = withChanges(app.key.config, { account });
-    remember();
-    navigate({ view: "key", siteKey: sk, tab: "project" });
-  }
-  toast("Account protection is off");
-  await loadKeys();
 }
 
 function discard() {
@@ -855,14 +852,10 @@ function discard() {
   form = accountFormFrom(app.key.config.account);
   book.moves = {};
   checkMoves = {};
-  undoable({
-    message: "Changes discarded",
-    commit: () => null,
-    undo: () => {
-      ({ form, checkMoves } = was);
-      book.moves = was.moves;
-    },
-  });
+  return () => {
+    ({ form, checkMoves } = was);
+    book.moves = was.moves;
+  };
 }
 
 const blank = () => ({
@@ -876,12 +869,6 @@ const presets = $derived(rulebook.unused(ACCOUNT_TEMPLATES));
 </script>
 
 <svelte:window
-  onkeydown={(e) => {
-    if (e.key !== "s" || !(e.metaKey || e.ctrlKey) || e.shiftKey || e.altKey) return;
-    if (!dirty || document.querySelector("[role=dialog]")) return;
-    e.preventDefault();
-    save();
-  }}
   onbeforeunload={(e) => {
     if (dirty || accountDraft.has(pid)) e.preventDefault();
   }}
@@ -910,23 +897,20 @@ const presets = $derived(rulebook.unused(ACCOUNT_TEMPLATES));
 
 <PageHeader title="Account protection">
   {#snippet actions()}
-    <Button size="sm" variant="ghost" onpointerenter={() => warmHistory(sk, ["project"])} onfocus={() => warmHistory(sk, ["project"])} onclick={() => (historyOpen = true)}><Icon name="clock" size={15} />History</Button>
+    <Button view size="sm" variant="ghost" onpointerenter={() => warmHistory(sk, ["project"])} onfocus={() => warmHistory(sk, ["project"])} onclick={() => (historyOpen = true)}><Icon name="clock" size={15} />History</Button>
   {/snippet}
 </PageHeader>
 
 <RuleHistory bind:open={historyOpen} siteKey={sk} scopes={["project"]} lists={store.lists} onrestored={store.reload} />
 
-<Dialog
+<AccountsOffDialog
   bind:open={turningOff}
-  title="Turn off account protection?"
-  description="Cap stops checking logins and signups, and the Accounts pages leave the sidebar. You can keep what Cap has collected or delete it for good."
->
-  {#snippet footer()}
-    <Button disabled={!!saving} onclick={() => (turningOff = false)}>Cancel</Button>
-    <Button loading={saving === "Saving"} disabled={!!saving} onclick={() => turnOff(false)}>Keep data</Button>
-    <Button variant="danger" loading={saving === "Deleting"} disabled={!!saving} onclick={() => turnOff(true)}>Delete data</Button>
-  {/snippet}
-</Dialog>
+  siteKey={sk}
+  ondone={() => {
+    remember();
+    navigate({ view: "key", siteKey: sk, tab: "project" });
+  }}
+/>
 
 <div class="flex flex-col gap-6 px-4 pt-5 pb-28 md:px-5">
   <Card variant="layered">
@@ -944,6 +928,7 @@ const presets = $derived(rulebook.unused(ACCOUNT_TEMPLATES));
             aria-checked={on}
             tabindex={on ? 0 : -1}
             class="flex cursor-pointer flex-col gap-1 rounded-lg border p-4 text-start outline-none focus-visible:ring-2 focus-visible:ring-ring motion-safe:transition-[scale] motion-safe:duration-150 motion-safe:active:scale-[0.98] {on ? 'border-foreground/70 bg-foreground/[0.06]' : 'border-border bg-card [@media(hover:hover)]:hover:bg-muted/60'}"
+            disabled={locked()}
             onclick={() => setMode(id)}
             onkeydown={(e) => stepMode(e, i)}
           >
@@ -988,7 +973,7 @@ const presets = $derived(rulebook.unused(ACCOUNT_TEMPLATES));
         <p class="text-sm text-destructive" role="alert">Couldn't load your account rules.</p>
       {/if}
       {#if checksError && !found}
-        <LoadError message={checksError} onretry={loadChecks} />
+        <LoadError what="the checks" message={checksError} onretry={loadChecks} />
       {/if}
       {#each shownGroups as group, i (group.id)}
         <RuleGroup {group} {settings} whole={!!query.trim()} week={!i} />
@@ -1020,7 +1005,7 @@ const presets = $derived(rulebook.unused(ACCOUNT_TEMPLATES));
 </div>
 
 <ChoiceHint />
-<RuleDetails groups={[...groups, mailGroup]} {settings} activity={store.activity} limits={form.accountLimits} draft={{ dirty, error: failure, saving: !!saving && !turningOff, save, discard }} />
+<RuleDetails groups={[...groups, mailGroup]} {settings} activity={store.activity} limits={form.accountLimits} draft={{ dirty, error: failure, saving: !!saving && !turningOff, save, note, undo: undo && saveBar.restore, discard: () => saveBar.discard() }} />
 {#if listing && dialogs.list}
   <dialogs.list kind="user" onclose={() => (listing = false)} onsaved={(id) => navigate({ view: "key", siteKey: sk, tab: "lists", id })} />
 {/if}
@@ -1032,7 +1017,10 @@ const presets = $derived(rulebook.unused(ACCOUNT_TEMPLATES));
 {/key}{/if}
 
 <SaveBar
+  bind:this={saveBar}
   bind:bar
+  bind:undo
+  bind:note
   class={details.id ? "xl:me-[31rem] 2xl:me-[35rem]" : ""}
   {dirty}
   {items}

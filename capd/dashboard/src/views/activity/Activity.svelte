@@ -4,10 +4,10 @@ import AgentIcon from "../../components/cap/AgentIcon.svelte";
 import {
   Button,
   Empty,
+  Failed,
   PageHeader,
   RangePicker,
 } from "../../components/cap/index.js";
-import LoadFailed from "../../components/cap/LoadFailed.svelte";
 import Icon from "../../components/Icon.svelte";
 import { Card, SlidingTabs } from "../../components/ui/index.js";
 import { onNewer } from "../../lib/ahead.js";
@@ -24,12 +24,14 @@ import {
 import { latency } from "../../lib/format.js";
 import { countryName, regionGroup } from "../../lib/geo.js";
 import { locale, nf } from "../../lib/locale.js";
+import { can } from "../../lib/me.svelte.js";
 import {
   app,
   hasGeoSource,
   keyHref,
   navigate,
   openEvents,
+  ownSite,
 } from "../../lib/state.svelte.js";
 import { noteVisit } from "../../lib/visits.js";
 import { setup } from "../../polish/first-run/setup.svelte.js";
@@ -39,6 +41,7 @@ import ChangeMarks from "../../polish/overview/ChangeMarks.svelte";
 import LastHour from "../../polish/overview/LastHour.svelte";
 import { cameBack, kept } from "../../polish/overview/returning.js";
 import InsightCard from "../accounts/InsightCard.svelte";
+import { canOpen } from "../keyTabs.js";
 import AsnIcon from "./AsnIcon.svelte";
 import Breakdown from "./Breakdown.svelte";
 import BrowserIcon from "./BrowserIcon.svelte";
@@ -247,19 +250,26 @@ const partial = $derived.by(() => {
 const geo = $derived(hasGeoSource());
 const worldMapOn = $derived(app.settings.map?.worldMapMode !== "off");
 const total = $derived(summary?.total ?? 0);
+const recording = $derived(
+  data?.storage !== "redis" && data?.storage !== "off",
+);
 
 const n = (v) => nf.format(v ?? 0);
 
 let changes = $state.raw(before?.changes ?? []);
 
+const installs = can("keys", 2, siteKey) && can("secrets", 1, siteKey);
+
 const read = (path) => api("GET", path);
 const fetchChanges = ({ range, from = changesFrom(range), to }) =>
-  readChanges(read, {
-    siteKey,
-    project: app.key.project?.id ?? siteKey,
-    from,
-    to,
-  });
+  canOpen("audit", siteKey)
+    ? readChanges(read, {
+        siteKey,
+        project: app.key.project?.id ?? siteKey,
+        from,
+        to,
+      })
+    : [];
 const startReads = (span) => {
   const params = qs(span);
   return {
@@ -531,6 +541,7 @@ const tabsFor = (t) => ({
       empty: geo
         ? "No location data in this period"
         : "Countries / Regions need visitor location, which is off",
+      off: !geo,
     },
     {
       id: "networks",
@@ -544,6 +555,7 @@ const tabsFor = (t) => ({
       empty: geo
         ? "No network data in this period"
         : "Networks need visitor location, which is off",
+      off: !geo,
     },
     {
       id: "languages",
@@ -647,13 +659,6 @@ const tabsFor = (t) => ({
 });
 
 const hostOf = (origin) => origin.replace(/^https?:\/\//, "");
-const allowed = (host) =>
-  app.key.config?.corsOrigins?.some((o) =>
-    hostOf(o).startsWith("*.")
-      ? host.endsWith(hostOf(o).slice(1))
-      : hostOf(o) === host,
-  );
-
 const breakdowns = $derived(tabsFor(top));
 const showPlaces = $derived(geo || !top || top.lang?.length > 0);
 
@@ -726,7 +731,7 @@ const mapOf = (ins) => {
 
 {#snippet siteIcon(r)}
   {@const host = hostOf(r.value)}
-  <SiteIcon {host} trusted={allowed(host)} />
+  <SiteIcon {host} trusted={ownSite(app.key.siteKey, host)} />
 {/snippet}
 
 {#snippet agentIcon(r)}
@@ -734,16 +739,13 @@ const mapOf = (ins) => {
 {/snippet}
 
 {#snippet geoOff()}
-  <div class="m-auto flex max-w-64 flex-col items-center gap-3 text-center">
-    <p class="text-sm text-balance text-muted-foreground">Turn on visitor location to see countries / regions and networks.</p>
-    <Button size="sm" onclick={() => navigate({ view: "settings", section: "ipdata" })}>Set up visitor location</Button>
-  </div>
+  <Button size="sm" class="m-auto" onclick={() => navigate({ view: "settings", section: "ipdata" })}>Set up visitor location</Button>
 {/snippet}
 
 <svelte:document onvisibilitychange={visit} />
 <svelte:window onkeydown={onKeydown} onclickcapture={() => { memory.top = page()?.scrollTop; }} />
 
-<PageHeader title="Overview" actions={bare ? undefined : headerActions} />
+<PageHeader title="Overview" actions={headerActions} />
 
 {#snippet headerActions()}
     {#if live != null}
@@ -752,9 +754,8 @@ const mapOf = (ins) => {
     <RangePicker value={range} ranges={RANGES} {custom} {since} onchange={setRange} onpeek={peekRange} oncustom={setCustom} />
 {/snippet}
 
-<div class="flex flex-col gap-4 px-4 pt-5 pb-12 md:px-5">
-  <Onboarding />
-  {#if !bare}
+<div class="flex flex-1 flex-col gap-4 px-4 pt-5 pb-12 md:px-5">
+  {#if installs}<Onboarding />{/if}
   {#if failed && data}
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-popover px-4 py-3" role="status">
       <p class="text-sm text-muted-foreground">{shown.range === range && shown.custom === custom ? "Some overview data could not be refreshed." : `Couldn't load the range you picked, so this is still ${rangeInfo.long}.`}</p>
@@ -762,10 +763,7 @@ const mapOf = (ins) => {
     </div>
   {/if}
   {#if failed && !data}
-    <Empty art="offline" title="Couldn't load the overview">
-      {failed}
-      {#snippet action()}<Button size="sm" disabled={loading} aria-busy={loading} onclick={load}>Try again</Button>{/snippet}
-    </Empty>
+    <Failed what="the overview" error={failed} onretry={load} />
   {:else}
   {#if data?.storage === "redis" || data?.storage === "off"}
     <p class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm text-pretty text-muted-foreground">
@@ -780,7 +778,7 @@ const mapOf = (ins) => {
     <MetricTiles metrics={METRICS} bind:metric {summary} {previous} {partial} whole="challenges" />
     <div class="rounded-lg bg-background px-4 pt-5 pb-3">
       <div class="min-h-[15.5rem]">{#if data}{@const d = data}
-          {#if !d.series?.length || !d.summary?.total}
+          {#if !d.series?.length || (!recording && !d.summary?.total)}
             <p class="flex h-[15rem] items-center justify-center text-sm text-muted-foreground">No traffic {shown.custom?.label ? "since your last visit" : `in ${rangeInfo.long}`}</p>
           {:else}
             <TrafficChart height="h-56" series={(d.close ?? d).series} bucket={(d.close ?? d).range.bucket} {metric} metrics={METRICS} previous={compare && earlier ? d.previousSeries : null} onpick={(from, to) => openEvents([...METRICS.find((m) => m.id === metric).filters, `window:${from}-${to}`])}>
@@ -823,7 +821,7 @@ const mapOf = (ins) => {
       </div>
   </Card>
 
-  {#if !data || total}
+  {#if !data || total || recording}
   <div class="grid gap-4 lg:grid-cols-2">
     <BotNews {siteKey} {bots} />
     <Breakdown label="Threats" tabs={breakdowns.threats} href={link} />
@@ -837,8 +835,8 @@ const mapOf = (ins) => {
       {/snippet}
       {#if insights}{@const i = insights}
           {@const map = mapOf(i)}
-          {#if map.empty}
-            {#if !geo}{@render geoOff()}{:else}<div class="{MAP_BOX} grid place-items-center"><p class="text-sm text-muted-foreground">No location data in this period</p></div>{/if}
+          {#if !geo && map.empty}
+            {@render geoOff()}
           {:else}
             <div class="relative max-sm:pb-5 lg:flex-1 lg:min-h-[19.75rem]">
               {#await worldMap}<div class="aspect-[2.4] w-full lg:hidden"></div>{:then { default: WorldMap }}
@@ -853,8 +851,8 @@ const mapOf = (ins) => {
                 highlight={peek}
                 onpick={(code) => drill(pickRegion(code, i.countries?.current))}
               />
-              {:catch}<LoadFailed what="the map" class="aspect-[2.4] lg:absolute lg:inset-0 lg:aspect-auto" />{/await}
-            {#if mapMetric === "change"}
+              {:catch}<Failed variant="panel" what="the map" class="aspect-[2.4] lg:absolute lg:inset-0 lg:aspect-auto" />{/await}
+            {#if mapMetric === "change" && !map.empty}
               <p class="pointer-events-none absolute bottom-0 left-0 flex items-center gap-4 text-xs sm:bottom-[3%] text-muted-foreground">
                   <span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-info" aria-hidden="true"></span>More than before</span>
                   <span class="flex items-center gap-1.5"><span class="size-2 rounded-[2px] bg-warning" aria-hidden="true"></span>Less than before</span>
@@ -884,16 +882,15 @@ const mapOf = (ins) => {
               <WeekHeatmap hours={i.hours} mode={heatMode} onpick={openEvents} />
             {:else if insight === "scores"}<ScoreChart rows={i.scores} />
             {:else}<SolveChart solve={i.solve} />{/if}
-          {:catch}<LoadFailed what="this chart" />{/await}
+          {:catch}<Failed variant="panel" what="this chart" />{/await}
         {/if}{#if !insights}<div class="min-h-[20rem]"></div>{/if}
     </InsightCard>
     {#if insights?.shared?.length}
     <InsightCard title="Browsers behind many addresses" class="lg:col-span-2">
-      {#if insights}{@const i = insights}{#await sharedView then { default: SharedClients }}<SharedClients rows={i.shared} href={link} />{:catch}<LoadFailed what="these browsers" />{/await}{/if}
+      {#if insights}{@const i = insights}{#await sharedView then { default: SharedClients }}<SharedClients rows={i.shared} href={link} />{:catch}<Failed variant="panel" what="these browsers" />{/await}{/if}
     </InsightCard>
     {/if}
   </div>
-  {/if}
   {/if}
   {/if}
 </div>

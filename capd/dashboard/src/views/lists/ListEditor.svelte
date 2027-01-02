@@ -3,13 +3,13 @@ import { untrack } from "svelte";
 import {
   Button,
   Drawer,
+  DurationPicker,
   Empty,
   Field,
   Icon,
   Input,
   More,
   Segmented,
-  Select,
   Table,
   Textarea,
 } from "../../components/cap/index.js";
@@ -161,6 +161,7 @@ const matching = $derived.by(() => {
   if (probe) return items.filter(probe);
   return q ? items.filter((i) => texts.get(i).includes(q)) : items;
 });
+const removable = $derived(matching.filter((i) => !i.downloaded));
 const shown = $derived.by(() => {
   const staying = leaving.size
     ? matching.filter((i) => !leaving.has(keyOf(i)))
@@ -211,7 +212,7 @@ async function importFile(file) {
 }
 
 async function removeMatching() {
-  const items = matching;
+  const items = removable;
   const ok = await confirm({
     title: `Remove ${plural(items.length, "entry", "entries")}?`,
     message: "Rules using this list stop matching them right away.",
@@ -415,7 +416,7 @@ async function remove() {
   {#if loading}
     <div class="h-96" aria-busy="true"></div>
   {:else if listId && !list}
-    <Empty art="lists" title="This list no longer exists">Someone deleted it. Close this and pick another list.</Empty>
+    <Empty variant="panel" art="lists" title="This list no longer exists">Someone deleted it. Close this and pick another list.</Empty>
   {:else}
     <div class="flex flex-col gap-6">
       <form class="flex items-end gap-2" onsubmit={saveName} novalidate>
@@ -537,9 +538,9 @@ async function remove() {
               <p class="text-xs text-pretty text-muted-foreground">Paste IPs, ranges, ASNs, country or region codes, email domains or user agents. An email domain also covers its subdomains. Start a line with <code class="font-mono text-[0.9em]">account:</code> for an account hash from the dashboard, <code class="font-mono text-[0.9em]">org:</code> for a network name, <code class="font-mono text-[0.9em]">site:</code> for a website or <code class="font-mono text-[0.9em]">lang:</code> for a language, and end it with <code class="font-mono text-[0.9em]"># note</code> to label it.</p>
             {/if}
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <label for="listTtl" class="text-sm text-muted-foreground">Remove after</label>
-            <Select id="listTtl" bind:value={ttl} options={TTL_OPTIONS.map(([v, l]) => [String(v), v ? l : "Never"])} />
+          <div class="flex flex-wrap items-start gap-2">
+            <label for="listTtl" class="flex min-h-9 items-center text-sm text-muted-foreground">Remove after</label>
+            <DurationPicker id="listTtl" bind:value={ttl} options={TTL_OPTIONS.map(([v, l]) => [String(v), v ? l : "Never"])} />
             <Button type="submit" class="ms-auto tabular-nums" disabled={adding || (parsed.length > 0 && !additions.length)}>{additions.length ? `Add ${plural(additions.length, "entry", "entries")}` : "Add entries"}</Button>
           </div>
         </form>
@@ -551,8 +552,8 @@ async function remove() {
               {#if matching.length}
                 <button type="button" class="inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-xs text-muted-foreground outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring" onclick={() => copy(matching.map(asLine).join("\n"))}>Copy</button>
               {/if}
-              {#if narrowed && matching.length}
-                <button type="button" class="inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-xs text-destructive outline-none hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring" onclick={removeMatching}>Remove {nf.format(matching.length)}</button>
+              {#if narrowed && removable.length}
+                <button type="button" class="inline-flex h-7 cursor-pointer items-center rounded-md px-2 text-xs text-destructive outline-none hover:bg-destructive/10 focus-visible:ring-2 focus-visible:ring-ring" onclick={removeMatching}>Remove {nf.format(removable.length)}</button>
               {/if}
             </div>
             {#if view.items.length > 8 || filter}
@@ -628,9 +629,9 @@ async function remove() {
                       {/if}
                     </TableCell>
                     <TableCell class="w-px py-0 pe-0 text-end">
-                      <Button variant="ghost" size="sm" icon class="-me-2 text-muted-foreground hover:text-foreground focus-visible:text-foreground" aria-label="Remove {labels[i.value] ?? i.value}" disabled={leaving.has(k)} onclick={() => removeItem(i)}>
+                      {#if !i.downloaded}<Button variant="ghost" size="sm" icon class="-me-2 text-muted-foreground hover:text-foreground focus-visible:text-foreground" aria-label="Remove {labels[i.value] ?? i.value}" disabled={leaving.has(k)} onclick={() => removeItem(i)}>
                         <Icon name="x" size={14} />
-                      </Button>
+                      </Button>{/if}
                     </TableCell>
                   </TableRow>
                 {/each}

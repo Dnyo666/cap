@@ -10,6 +10,7 @@ import {
 } from "virtual:cap-demo-server";
 import { botName } from "../../../capd/src/policy/bots.js";
 import { ipInCidr, isIp, parseCidr } from "../../../capd/src/policy/ip.js";
+import { levelConfig } from "../../../capd/src/policy/levels.js";
 import {
   listOf,
   orderRules,
@@ -136,6 +137,37 @@ function normalizeEntry(kind, raw) {
   return null;
 }
 
+export const sourceOf = (l) => ({
+  ...(l.source && { source: l.source, refreshed: l.refreshed }),
+  ...(l.url && { url: l.url, hours: l.hours ?? 24, refreshed: l.refreshed }),
+});
+
+const DEMO_RANGES = ["192.0.2.0/25", "198.51.100.128/25", "2001:db8:40::/44"];
+
+const fill = (list) => {
+  const now = Date.now();
+  const held = new Map(list.items.map((i) => [`${i.kind}:${i.value}`, i]));
+  const wanted = new Set(DEMO_RANGES.map((value) => `cidr:${value}`));
+  const kept = list.items.filter(
+    (i) => !i.downloaded || wanted.has(`${i.kind}:${i.value}`),
+  );
+  const fresh = DEMO_RANGES.filter((value) => !held.has(`cidr:${value}`));
+  const removed = list.items.length - kept.length;
+  list.items = [
+    ...kept,
+    ...fresh.map((value) => ({
+      kind: "cidr",
+      value,
+      note: "",
+      added: now,
+      expires: null,
+      downloaded: true,
+    })),
+  ];
+  list.refreshed = now;
+  return { added: fresh.length, removed, count: DEMO_RANGES.length };
+};
+
 const listSummary = (l) => ({
   id: l.id,
   project: l.source ? null : l.project,
@@ -143,7 +175,7 @@ const listSummary = (l) => ({
   description: l.description,
   created: l.created,
   ...(l.kind && { kind: l.kind }),
-  ...(l.source && { source: l.source, refreshed: l.refreshed }),
+  ...sourceOf(l),
   count: l.items.filter((i) => !i.expires || i.expires > Date.now()).length,
 });
 
@@ -154,6 +186,7 @@ const listDetail = (l) => ({
   description: l.description,
   created: l.created,
   ...(l.kind && { kind: l.kind }),
+  ...sourceOf(l),
   items: l.items
     .filter((i) => !i.expires || i.expires > Date.now())
     .toSorted((a, b) => (b.added ?? 0) - (a.added ?? 0))
@@ -163,6 +196,7 @@ const listDetail = (l) => ({
       expires: i.expires || null,
       note: i.note || "",
       added: i.added || null,
+      ...(i.downloaded && { downloaded: true }),
     })),
 });
 
@@ -588,7 +622,9 @@ function ensureBlocklist(sk) {
 const legacyEntry = (type, value) =>
   type === "asn" && !/^(AS)?\d+$/i.test(value)
     ? ["org", value]
-    : [type || "ip", value];
+    : type === "device"
+      ? ["visitor", value.toLowerCase()]
+      : [type || "ip", value];
 
 const ipdbProgress = () => {
   const d = state.download;
@@ -844,15 +880,109 @@ const seedAudit = (key) => {
     );
 };
 
+const SOURCES = {
+  desk: {
+    ip: "203.0.113.24",
+    country: "PT",
+    city: "Lisbon",
+    asn: 3243,
+    org: "MEO",
+    browser: "Firefox",
+    os: "macOS",
+    ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:145.0) Gecko/20100101 Firefox/145.0",
+  },
+  mac: {
+    ip: "203.0.113.24",
+    country: "PT",
+    city: "Lisbon",
+    asn: 3243,
+    org: "MEO",
+    browser: "Chrome",
+    os: "macOS",
+    ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+  },
+  phone: {
+    ip: "198.51.100.77",
+    country: "GB",
+    city: "London",
+    asn: 2856,
+    org: "BT",
+    browser: "Safari",
+    os: "iOS",
+    ua: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+  },
+  linux: {
+    ip: "203.0.113.190",
+    country: "DE",
+    city: "Berlin",
+    asn: 3320,
+    org: "Deutsche Telekom",
+    browser: "Firefox",
+    os: "Linux",
+    ua: "Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0",
+  },
+  script: {
+    ip: "192.0.2.61",
+    country: "NL",
+    city: "Amsterdam",
+    asn: 60781,
+    org: "LeaseWeb",
+    browser: "Non-browser",
+    ua: "python-requests/2.32.3",
+  },
+};
+
 const auditEntry = (at, entry) => ({
   id: `${String(Math.round(at)).padStart(15, "0")}${newHex(4)}`,
   at: Math.round(at),
   actor: REV_ACTOR,
+  ...((entry.actor ?? REV_ACTOR).type === "dashboard" && {
+    from: SOURCES.desk,
+  }),
   ...entry,
 });
 
+const seedSignIns = () => {
+  const now = Date.now();
+  const robin = REV_ACTOR;
+  const mika = { type: "dashboard", id: "mika", name: "Mika Laine" };
+  const entry = (hours, actor, from, summary, reason, tries) =>
+    auditEntry(now - hours * 3_600_000, {
+      kind: reason ? "failed_signins" : "signins",
+      summary,
+      actor,
+      from: SOURCES[from],
+      ...(reason && { detail: { reason, ...(tries && { tries }) } }),
+    });
+  return [
+    entry(2, robin, "mac", "signed in with a password"),
+    entry(
+      2.02,
+      robin,
+      "mac",
+      "failed to sign in with a password",
+      "Wrong password",
+      1,
+    ),
+    ...[3, 2, 1].map((n) =>
+      entry(
+        9 - n / 100,
+        { type: "unknown", name: "admin@example.com" },
+        "script",
+        "failed to sign in with a password",
+        "No user has this email",
+        n,
+      ),
+    ),
+    entry(72, robin, "phone", "signed in with a passkey"),
+    entry(100, mika, "linux", "signed out"),
+    entry(144, mika, "linux", "signed in with a password"),
+  ];
+};
+
 const auditLog = () => {
   state.audit ??= [
+    ...seedSignIns(),
     ...state.keys.flatMap(seedAudit),
     ...state.apikeys.map((k) =>
       auditEntry(k.created, {
@@ -867,6 +997,8 @@ const auditLog = () => {
   return state.audit;
 };
 
+const auditDays = () => state.settings.server.auditDays ?? 90;
+
 const inKeyLog = (e, sk) =>
   e.siteKey
     ? e.siteKey === sk
@@ -875,9 +1007,10 @@ const inKeyLog = (e, sk) =>
 const readAudit = (entries, query) => {
   const kinds = query.get("kind")?.split(",");
   const actor = query.get("actor");
+  const [type, who] = (actor ?? "").split(":");
   const from = Math.max(
     Number(query.get("from")) || 0,
-    Date.now() - 90 * 86_400_000,
+    auditDays() ? Date.now() - auditDays() * 86_400_000 : 0,
   );
   const to = Number(query.get("to")) || Infinity;
   const cursor = query.get("cursor");
@@ -890,12 +1023,13 @@ const readAudit = (entries, query) => {
         e.at >= from &&
         e.at <= to &&
         (!kinds || kinds.includes(e.kind)) &&
-        (!actor || e.actor.type === actor.split(":")[0]) &&
+        (!actor || e.actor.type === type) &&
+        (!who || e.actor.id === who || e.actor.name === who) &&
         (!siteKey ||
           (e.siteKey ?? "project") === siteKey ||
           (siteKey !== "project" && inKeyLog(e, siteKey))) &&
         (!needle ||
-          `${e.summary} ${e.keyName ?? ""} ${e.actor.name} ${JSON.stringify(e.detail ?? {})}`
+          `${e.summary} ${e.keyName ?? ""} ${e.actor.name} ${JSON.stringify(e.detail ?? {})} ${JSON.stringify(e.from ?? {})}`
             .toLowerCase()
             .includes(needle)) &&
         (!cursor || e.id < cursor),
@@ -905,6 +1039,7 @@ const readAudit = (entries, query) => {
   return {
     entries: page,
     next: list.length > limit ? page.at(-1).id : null,
+    days: auditDays(),
   };
 };
 
@@ -1271,6 +1406,7 @@ route("DELETE", "/projects/:pid", ({ params }) => {
 });
 
 route("POST", "/keys", ({ body }) => {
+  if (!body?.level) return fail("Choose a protection level.");
   const draft = state.drafts?.find((d) => d.id === body?.project);
   if (draft) state.drafts = state.drafts.filter((d) => d !== draft);
   const project = draft ?? describeProject(body?.project);
@@ -1278,17 +1414,7 @@ route("POST", "/keys", ({ body }) => {
   const secretKey = newSecret();
   const config = {
     ...keyDefaults,
-    instrumentation: body?.instrumentation ?? true,
-    blockAutomatedBrowsers: body?.blockAutomatedBrowsers ?? false,
-    obviousBots: body?.obviousBots ?? null,
-    detectAutomatedInteractions: body?.detectAutomatedInteractions ?? false,
-    blockAutomatedInteractions: body?.blockAutomatedInteractions ?? false,
-    behavior: body?.behavior ?? keyDefaults.behavior,
-    blockAgents: body?.blockAgents ?? keyDefaults.blockAgents,
-    allowVerifiedAgents:
-      body?.allowVerifiedAgents ?? keyDefaults.allowVerifiedAgents,
-    protocol: body?.protocol ?? keyDefaults.protocol,
-    hashwxDifficulty: body?.hashwxDifficulty ?? keyDefaults.hashwxDifficulty,
+    ...levelConfig(body),
     ...(body?.corsOrigins?.length && { corsOrigins: body.corsOrigins }),
   };
   state.keys.push({
@@ -1436,7 +1562,7 @@ route(
   withKey(({ key, body }) => {
     const value = body?.ip || body?.value;
     if (!value) return fail("Missing value");
-    if (!["ip", "cidr", "asn", "country"].includes(body.type || "ip"))
+    if (!["ip", "cidr", "asn", "country", "device"].includes(body.type || "ip"))
       return fail("Invalid block type");
     const [kind, v] = legacyEntry(body.type || "ip", value);
     const list = ensureBlocklist(key.siteKey);
@@ -1472,7 +1598,7 @@ route("GET", "/keys/:siteKey/blocked-ips", ({ params }) => {
   );
   return (list ? listDetail(list).items : []).map((item) => ({
     ip: item.value,
-    type: item.kind === "org" ? "asn" : item.kind,
+    type: { org: "asn", visitor: "device" }[item.kind] ?? item.kind,
     permanent: !item.expires,
     expires: item.expires,
   }));
@@ -1724,7 +1850,10 @@ route(
   "GET",
   "/keys/:siteKey/events/export",
   withKey(({ key, query }) => {
-    const csv = query.get("format") !== "ndjson";
+    const format = query.get("format") ?? "csv";
+    if (format === "sqlite" || format === "duckdb")
+      return fail("The demo can only export CSV and NDJSON");
+    const csv = format === "csv";
     const whole = query.get("keys") === "all";
     const columns = whole ? ["site_key", ...EXPORT_COLUMNS] : EXPORT_COLUMNS;
     const rows = [];
@@ -2499,7 +2628,9 @@ route(
   "GET",
   "/keys/:siteKey/events/:id/context",
   withKey(({ key, params }) => {
-    const detail = eventDetail(key.siteKey, decodeURIComponent(params.id));
+    const id = decodeURIComponent(params.id);
+    const detail =
+      eventDetail(key.siteKey, id) ?? accounts.eventDetail(key.siteKey, id);
     if (!detail?.event) return fail("Event not found");
     const e = detail.event;
     const retain = retention();
@@ -2522,6 +2653,7 @@ route(
         flagged: s.flagged,
         ips: s.ips,
         visitors: s.clients,
+        avgSolve: s.avg_solve || null,
         first: seen[0]?.b ?? e.ts,
         last: Math.max(e.ts, seen.at(-1)?.b ?? e.ts),
       };
@@ -2536,9 +2668,48 @@ route(
       (b.other ?? 0);
     const ip = footprint("ip", e.ip, from);
     const network = e.asn ? footprint("asn", e.asn, week) : null;
-    const weekTotal = e.asn
-      ? overview(key.siteKey, { from: week, to }, retain).summary.total
-      : 0;
+    const keyWeek = overview(key.siteKey, { from: week, to }, retain).summary;
+    const weekTotal = e.asn ? keyWeek.total : 0;
+    const HOUR = 3_600_000;
+    const filters = [{ field: "ip", neg: false, value: e.ip }];
+    const outcomes = (step, count) => {
+      const end = (Math.floor(e.ts / step) + 1) * step;
+      const start = end - count * step;
+      const buckets = Array.from({ length: count }, (_, i) => ({
+        b: start + i * step,
+        allowed: 0,
+        flagged: 0,
+        blocked: 0,
+        failed: 0,
+      }));
+      let total = 0;
+      for (const b of overview(
+        key.siteKey,
+        { from: start, to: end, filters },
+        retain,
+      ).series) {
+        const bucket = buckets[Math.floor((b.b - start) / step)];
+        if (!bucket) continue;
+        const flagged = b.flagged ?? 0;
+        bucket.allowed += Math.max(0, b.solved - flagged);
+        bucket.flagged += flagged;
+        bucket.blocked += b.blocked + b.limited;
+        bucket.failed += b.failed;
+        total += b.solved + b.blocked + b.limited + b.failed;
+      }
+      return { step, total, buckets };
+    };
+    const day = e.ip && outcomes(HOUR, 24);
+    const recent =
+      e.ip && listEvents(key.siteKey, { from, to, filters, limit: 50 }, retain);
+    const activity = e.ip
+      ? {
+          day: day.total,
+          chart: day.total > 1 ? day : outcomes(24 * HOUR, 30),
+          events: recent.events,
+          more: !!recent.next,
+        }
+      : null;
     const lists = state.lists
       .filter((l) => usable(key.siteKey, l))
       .map((l) => {
@@ -2577,6 +2748,8 @@ route(
         share: weekTotal ? network.total / weekTotal : null,
       },
       visitor: footprint("fp", e.fp, from),
+      activity,
+      avgSolve: keyWeek.avg_solve || null,
       lists,
       rules,
       window: { from, to, networkFrom: week },
@@ -2646,7 +2819,13 @@ route("GET", "/policy/catalog", () => ({
   webhookDigests: [0, 60, 300, 900, 3600],
   webhookMinCounts: [0, 5, 10, 25, 50, 100, 500],
   webhookServices: Object.entries(WEBHOOK_SERVICES).map(
-    ([id, { name, blurb, fields }]) => ({ id, name, blurb, fields }),
+    ([id, { name, blurb, fields, mail }]) => ({
+      id,
+      name,
+      blurb,
+      fields,
+      ...(mail && !signIn().mail && { off: true }),
+    }),
   ),
 }));
 
@@ -2765,6 +2944,10 @@ route("POST", "/lists", ({ body }) => {
   };
   state.lists.push(list);
   if (body?.items?.length) addItems(list, body.items);
+  if (body?.url) {
+    Object.assign(list, { url: body.url, hours: body.hours ?? 24 });
+    fill(list);
+  }
   save();
   return { success: true, id: list.id };
 });
@@ -2789,8 +2972,26 @@ route(
       list.name = String(body.name).trim().slice(0, 80) || list.name;
     if (body?.description != null)
       list.description = String(body.description).slice(0, 300);
+    if (body?.hours) list.hours = body.hours;
+    if (body?.url === "") {
+      delete list.url;
+      for (const i of list.items) delete i.downloaded;
+    } else if (body?.url && body.url !== list.url) {
+      list.url = body.url;
+      fill(list);
+    }
     save();
     return { success: true };
+  }),
+);
+
+route(
+  "POST",
+  "/lists/:id/refresh",
+  withList(({ list }) => {
+    const done = fill(list);
+    save();
+    return { success: true, ...done };
   }),
 );
 
@@ -3112,6 +3313,9 @@ route("GET", "/settings/sessions", () =>
     .filter((s) => s.expires > Date.now())
     .map((s) => ({
       token: s.token,
+      current: s.token === "7be1f04c92da63",
+      personId: s.personId ?? "robin",
+      method: s.method ?? "Password",
       expires: new Date(s.expires).toISOString(),
       created: new Date(s.created).toISOString(),
       seen: new Date(s.seen ?? s.created).toISOString(),
@@ -3119,6 +3323,7 @@ route("GET", "/settings/sessions", () =>
       browser: s.browser ?? null,
       os: s.os ?? null,
       country: s.country ?? null,
+      ip: s.ip ?? null,
     })),
 );
 
@@ -3132,7 +3337,473 @@ route("POST", "/logout", ({ body }) => {
   return { success: true };
 });
 
+const SERVICES = [
+  {
+    id: "smtp",
+    name: "SMTP",
+    fields: [
+      {
+        key: "host",
+        label: "Server",
+        kind: "text",
+        placeholder: "smtp.example.com",
+      },
+      { key: "port", label: "Port", kind: "text", placeholder: "587" },
+      { key: "username", label: "Username", kind: "text", optional: true },
+      { key: "password", label: "Password", kind: "secret", optional: true },
+    ],
+  },
+  {
+    id: "resend",
+    name: "Resend",
+    fields: [
+      { key: "apiKey", label: "API key", kind: "secret", placeholder: "re_…" },
+    ],
+  },
+  {
+    id: "postmark",
+    name: "Postmark",
+    fields: [{ key: "serverToken", label: "Server token", kind: "secret" }],
+  },
+  {
+    id: "cloudflare",
+    name: "Cloudflare Email Service",
+    fields: [
+      { key: "accountId", label: "Account ID", kind: "text" },
+      { key: "apiToken", label: "API token", kind: "secret" },
+    ],
+  },
+  {
+    id: "webhook",
+    name: "Your own webhook",
+    fields: [
+      {
+        key: "url",
+        label: "URL",
+        kind: "text",
+        placeholder: "https://example.com/send",
+      },
+    ],
+  },
+];
+
+const DAY_MS = 86_400_000;
+
+const signIn = () => {
+  if (state.signIn) return state.signIn;
+  const [first, second] = [
+    ...new Set(state.keys.map((k) => ruleOwner(k.siteKey))),
+  ];
+  const person = (id, name, email, days, extra) => ({
+    id,
+    name,
+    email,
+    admin: false,
+    disabled: false,
+    joined: true,
+    created: Date.now() - days * DAY_MS,
+    invitedBy: "Robin Vale",
+    access: { all: null, projects: {} },
+    editable: true,
+    ...extra,
+  });
+  state.signIn = {
+    mode: "people",
+    adminKey: "recovery",
+    url: "https://cap.example.com",
+    password: true,
+    passkeys: true,
+    magicLinks: false,
+    providers: [
+      {
+        id: "google",
+        type: "google",
+        name: "Google",
+        clientId: "cap-dashboard",
+        hasSecret: true,
+        domains: [],
+      },
+      {
+        id: "github",
+        type: "github",
+        name: "GitHub",
+        clientId: "cap-dashboard",
+        hasSecret: true,
+        domains: [],
+      },
+    ],
+    mail: {
+      service: "smtp",
+      from: "Cap <cap@example.com>",
+      config: { host: "smtp.example.com", port: "587", username: "cap" },
+      held: ["password"],
+    },
+    appCodes: true,
+    emailCodes: false,
+    recoveryCodes: 8,
+    me: {
+      linked: ["google"],
+      alerts: true,
+      id: "robin",
+      name: "Robin Vale",
+      email: "robin@example.com",
+      hasPassword: true,
+      passwordEnabled: true,
+      passkeysEnabled: true,
+      passkeys: [
+        {
+          id: "pk1",
+          name: "MacBook",
+          created: Date.now() - 41 * 86_400_000,
+          used: Date.now() - 2 * 86_400_000,
+        },
+        {
+          id: "pk2",
+          name: "iPhone",
+          created: Date.now() - 41 * 86_400_000,
+          used: Date.now() - 5 * 3_600_000,
+        },
+      ],
+      passwordMin: 10,
+    },
+    people: [
+      person("robin", "Robin Vale", "robin@example.com", 90, {
+        admin: true,
+        invitedBy: null,
+      }),
+      person("mika", "Mika Laine", "mika@example.com", 60, {
+        twoFactor: true,
+        access: { all: { role: "editor" }, projects: {} },
+      }),
+      person("ode", "Ode Marsh", "ode@example.com", 21, {
+        access: {
+          all: null,
+          projects: {
+            ...(first && { [first]: { role: "admin" } }),
+            ...(second && { [second]: { role: "viewer" } }),
+          },
+        },
+      }),
+      person("jun", "", "jun@example.com", 1, {
+        joined: false,
+        access: {
+          all: null,
+          projects: first ? { [first]: { role: "viewer" } } : {},
+        },
+      }),
+    ],
+  };
+  return state.signIn;
+};
+
+const joinLink = (id) => ({
+  success: true,
+  id,
+  sent: false,
+  link: `${signIn().url}/join#${newToken(43)}`,
+});
+const publicSignIn = () => {
+  const { mail, me, people, appCodes, emailCodes, recoveryCodes, ...rest } =
+    signIn();
+  return {
+    requireTwoFactor: false,
+    sessionDays: 30,
+    ...rest,
+    emailReady: !!mail,
+    admins: 1,
+  };
+};
+const demoOnly = () =>
+  fail("The demo has no sign-in, so this can't be changed here.");
+
+route("GET", "/me", () => {
+  const { mode, me, recoveryCodes, appCodes, emailCodes, mail, providers } =
+    signIn();
+  const linked = (me.linked ?? []).flatMap((id) =>
+    providers.filter((p) => p.id === id),
+  );
+  return {
+    mode,
+    admin: true,
+    manages: true,
+    projectNames: {},
+    person: {
+      ...me,
+      canChangeEmail: !!mail,
+      providers: linked,
+      otherProviders: providers.filter((p) => !p.off && !linked.includes(p)),
+    },
+    twoFactor: recoveryCodes
+      ? {
+          on: true,
+          app: !!appCodes,
+          email: !!emailCodes,
+          codesLeft: recoveryCodes,
+        }
+      : { on: false },
+  };
+});
+const isCode = (code) => /^\d{6}$/.test(String(code ?? "").replace(/\s/g, ""));
+const wrongCode = () => fail("That code didn't work. Enter the newest one.");
+const makeCodes = () => {
+  signIn().recoveryCodes = 10;
+  save();
+  return {
+    success: true,
+    codes: Array.from({ length: 10 }, () =>
+      newHex(12).slice(0, 12).match(/.{4}/g).join("-"),
+    ),
+  };
+};
+route("POST", "/me/two-factor/setup", () => {
+  const secret = Array.from(
+    { length: 32 },
+    () => "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"[Math.floor(Math.random() * 32)],
+  ).join("");
+  return {
+    success: true,
+    secret,
+    uri: `otpauth://totp/Cap:${encodeURIComponent(signIn().me.email)}?secret=${secret}&issuer=Cap`,
+  };
+});
+route("POST", "/me/two-factor", ({ body }) => {
+  if (!isCode(body.code)) return wrongCode();
+  signIn().appCodes = true;
+  return makeCodes();
+});
+route("POST", "/me/two-factor/code", () => ({
+  success: true,
+  email: signIn().me.email,
+}));
+route("POST", "/me/two-factor/email", ({ body }) => {
+  if (body?.code === undefined)
+    return { success: true, email: signIn().me.email };
+  if (!isCode(body.code)) return wrongCode();
+  const had = signIn().recoveryCodes;
+  signIn().emailCodes = true;
+  save();
+  return had ? { success: true } : makeCodes();
+});
+route("PUT", "/me/security", ({ body }) => {
+  const { alerts, codeAlways } = body;
+  Object.assign(signIn().me, {
+    ...(alerts !== undefined && { alerts }),
+    ...(codeAlways !== undefined && { codeAlways }),
+  });
+  save();
+  return { success: true };
+});
+route("POST", "/me/providers/:id/connect", demoOnly);
+route("DELETE", "/me/providers/:id", ({ params }) => {
+  const { me } = signIn();
+  me.linked = me.linked.filter((id) => id !== params.id);
+  save();
+  return { success: true };
+});
+route("POST", "/me/two-factor/codes", ({ body }) =>
+  isCode(body.code) ? makeCodes() : wrongCode(),
+);
+route("POST", "/me/two-factor/off", ({ body }) => {
+  if (!isCode(body.code)) return wrongCode();
+  const held = signIn();
+  held[body.email ? "emailCodes" : "appCodes"] = false;
+  if (!held.appCodes && !held.emailCodes) held.recoveryCodes = 0;
+  save();
+  return { success: true };
+});
+route("PATCH", "/me/passkeys/:id", ({ params, body }) => {
+  signIn().me.passkeys.find((p) => p.id === params.id).name = body.name;
+  save();
+  return { success: true };
+});
+route("PUT", "/me", ({ body }) => {
+  const { me, people } = signIn();
+  me.name = body.name.trim();
+  people.find((p) => p.id === me.id).name = me.name;
+  save();
+  return { success: true };
+});
+route("PUT", "/me/password", demoOnly);
+route("POST", "/me/passkeys/options", demoOnly);
+route("DELETE", "/me/passkeys/:id", ({ params }) => {
+  const { me } = signIn();
+  me.passkeys = me.passkeys.filter((p) => p.id !== params.id);
+  save();
+  return { success: true };
+});
+const lastSeen = (person) =>
+  Math.max(
+    0,
+    ...state.sessions
+      .filter((s) => (s.personId ?? "robin") === person.id)
+      .map((s) => s.seen),
+  ) || (person.joined ? Date.now() - 12 * DAY_MS : null);
+const listedPerson = (person) => ({
+  ...person,
+  joined: person.joined ? person.created + 3_600_000 : null,
+  seen: lastSeen(person),
+  twoFactor:
+    person.id === signIn().me.id
+      ? !!signIn().recoveryCodes
+      : !!person.twoFactor,
+});
+route("GET", "/people", () => ({
+  people: signIn().people.map(listedPerson),
+  emailReady: !!signIn().mail,
+  signInOff: false,
+}));
+route("GET", "/people/:id", ({ params }) => {
+  const person = signIn().people.find((p) => p.id === params.id);
+  if (!person) return fail("Person not found");
+  const self = person.id === signIn().me.id;
+  const { twoFactor, ...listed } = listedPerson(person);
+  return {
+    ...listed,
+    twoFactor: twoFactor
+      ? { on: true, app: true, codesLeft: self ? signIn().recoveryCodes : 8 }
+      : { on: false },
+    hasPassword: person.joined,
+    passkeys: self ? signIn().me.passkeys : [],
+    providers: [],
+    apiKeys: self
+      ? state.apikeys
+          .filter((k) => !k.app)
+          .map((k) => ({
+            id: k.id,
+            name: k.name,
+            created: k.created,
+            used: k.lastUsed ?? null,
+            readonly: !!k.readonly,
+          }))
+      : [],
+    apps: [],
+  };
+});
+route("POST", "/people", ({ body }) => {
+  const { people } = signIn();
+  const email = body.email.trim().toLowerCase();
+  if (people.some((p) => p.email === email))
+    return fail("Someone with this email already has access.");
+  const id = newHex(8);
+  people.push({
+    id,
+    name: "",
+    email,
+    admin: !!body.admin,
+    disabled: false,
+    joined: false,
+    created: Date.now(),
+    invitedBy: signIn().me.name,
+    access: body.access,
+    editable: true,
+  });
+  save();
+  return joinLink(id);
+});
+const withPerson = (fn) => (ctx) => {
+  const person = signIn().people.find((p) => p.id === ctx.params.id);
+  if (!person) return fail("Person not found");
+  const answer = fn(person, ctx);
+  save();
+  return answer ?? { success: true };
+};
+const dropPerson = (person) => {
+  signIn().people = signIn().people.filter((p) => p !== person);
+};
+route(
+  "PUT",
+  "/people/:id",
+  withPerson((person, { body }) => {
+    Object.assign(person, body);
+  }),
+);
+route(
+  "PUT",
+  "/people/:id/projects/:pid",
+  withPerson((person, { params, body }) => {
+    const { [params.pid]: _, ...projects } = person.access.projects;
+    if (body.grant) projects[params.pid] = body.grant;
+    person.access = { ...person.access, projects };
+    if (!Object.keys(projects).length) dropPerson(person);
+  }),
+);
+route(
+  "POST",
+  "/people/:id/link",
+  withPerson((person) => joinLink(person.id)),
+);
+route(
+  "POST",
+  "/people/:id/sign-out",
+  withPerson(() => null),
+);
+route(
+  "DELETE",
+  "/people/:id/two-factor",
+  withPerson((person) => {
+    person.twoFactor = false;
+  }),
+);
+route("DELETE", "/people/:id", withPerson(dropPerson));
+route("GET", "/settings/sign-in", publicSignIn);
+route("PUT", "/settings/sign-in", ({ body }) => {
+  const now = signIn();
+  const { providers, ...rest } = body;
+  Object.assign(now, rest);
+  if (providers)
+    now.providers = providers.map(({ clientSecret, ...p }) => ({
+      ...p,
+      id: p.id ?? (p.type === "oidc" ? `oidc-${newHex(8)}` : p.type),
+      name: { google: "Google", github: "GitHub" }[p.type] ?? p.name,
+      ready: true,
+    }));
+  save();
+  return { success: true, ...publicSignIn() };
+});
+route("POST", "/settings/sign-in/people", demoOnly);
+route("POST", "/settings/sign-in/key", demoOnly);
+route("GET", "/settings/email", () => {
+  const { mail } = signIn();
+  return {
+    service: mail?.service ?? null,
+    from: mail?.from ?? "",
+    config: mail?.config ?? {},
+    ready: !!mail,
+    held: mail?.held ?? [],
+    services: SERVICES,
+  };
+});
+route("PUT", "/settings/email", ({ body }) => {
+  const { fields } = SERVICES.find((s) => s.id === body.service);
+  const missing = fields.find((f) => !f.optional && !body.config[f.key]);
+  if (missing)
+    return { ...fail(`${missing.label} is missing.`), field: missing.key };
+  if (!/\S+@\S+/.test(body.from))
+    return {
+      ...fail("Enter the address emails come from, such as cap@example.com."),
+      field: "from",
+    };
+  const secret = fields.filter((f) => f.kind === "secret").map((f) => f.key);
+  signIn().mail = {
+    service: body.service,
+    from: body.from,
+    held: secret.filter((k) => body.config[k]),
+    config: Object.fromEntries(
+      Object.entries(body.config).filter(([k]) => !secret.includes(k)),
+    ),
+  };
+  save();
+  return { success: true };
+});
+route("DELETE", "/settings/email", () => {
+  Object.assign(signIn(), { mail: null, magicLinks: false });
+  save();
+  return { success: true };
+});
+route("POST", "/settings/email/test", () => fail("The demo can't send email."));
+
 route("GET", "/settings/proxy-auth", () => ({
+  emailHeader: "",
   ...state.settings.proxyAuth,
   requestPasses: false,
 }));
@@ -3141,13 +3812,24 @@ route("PUT", "/settings/proxy-auth", ({ body }) => {
   const { proxyAuth } = state.settings;
   if (body?.mode !== "off" && !proxyAuth.hasSecret)
     return fail("Generate a proxy secret before turning proxy sign-in on.");
-  const header = body?.header?.trim() || "X-Cap-Proxy-Secret";
-  if (body?.mode === "require")
+  const guards = body?.mode === "guard" || body?.mode === "require";
+  if (
+    body?.mode !== "off" &&
+    body?.mode !== "guard" &&
+    signIn().mode === "people" &&
+    !body?.emailHeader
+  )
     return fail(
-      `This request didn't carry a valid ${header} header, so proxy-only sign-in would lock you out. Open the dashboard through your proxy, then try again.`,
+      "Enter the header your proxy sends the person's email in, such as Remote-Email.",
+    );
+  const header = body?.header?.trim() || "X-Cap-Proxy-Secret";
+  if (guards)
+    return fail(
+      `This request didn't carry a valid ${header} header, so this would lock you out. Open the dashboard through your proxy, then try again.`,
     );
   proxyAuth.mode = body?.mode ?? "off";
   proxyAuth.header = header;
+  proxyAuth.emailHeader = body?.emailHeader ?? "";
   save();
   return { success: true };
 });
@@ -3166,6 +3848,7 @@ route("GET", "/settings/apikeys", () =>
       id: k.id,
       created: new Date(k.created).toISOString(),
       siteKeys: k.siteKeys,
+      projects: k.projects ?? null,
       readonly: k.readonly,
       lastUsed: k.lastUsed ? new Date(k.lastUsed).toISOString() : null,
       ...(k.app && {
@@ -3189,6 +3872,7 @@ route("POST", "/settings/apikeys", ({ body }) => {
     name,
     created: Date.now(),
     siteKeys: siteKeys.length ? siteKeys : null,
+    projects: body?.projects?.length ? [...new Set(body.projects)] : null,
     readonly: !!body?.readonly,
   });
   save();
@@ -3314,7 +3998,7 @@ const updateCheck = () => {
   return state.settings.updateCheck;
 };
 
-const UPDATE_INTERVALS = { daily: 1, "4d": 4, weekly: 7, monthly: 30 };
+const UPDATE_INTERVALS = { daily: 1, weekly: 7, monthly: 30 };
 
 const stopState = (s) => {
   const paused = s.pausedUntil > Date.now();
@@ -3345,7 +4029,10 @@ const updateCheckStatus = (impact = false) => {
     errorReportsLockedByEnv: false,
     interval,
     lastSent,
-    nextCheck: lastSent + UPDATE_INTERVALS[interval] * 86_400_000,
+    nextCheck:
+      lastSent +
+      (UPDATE_INTERVALS[interval] ?? Number.parseInt(interval, 10)) *
+        86_400_000,
     report: {
       id: "q7Rk2mXa",
       version: about.ver,
@@ -3386,7 +4073,11 @@ route("PUT", "/settings/update-check", ({ body }) => {
   }
   if (stopState(s).enabled) s.off = null;
   else if (wasOn) s.off = { at: Date.now(), by: "Dashboard" };
-  if (UPDATE_INTERVALS[body?.interval]) s.interval = body.interval;
+  if (
+    UPDATE_INTERVALS[body?.interval] ||
+    /^([1-9]|[12]\d|30)d$/.test(body?.interval)
+  )
+    s.interval = body.interval;
   if (typeof body?.sidebar === "boolean") s.sidebar = body.sidebar;
   if (typeof body?.errorReports === "boolean")
     s.errorReports = body.errorReports;
@@ -3405,7 +4096,9 @@ route("GET", "/settings/updates", () => {
     sidebar,
     interval,
     nextCheck: enabled
-      ? lastSent + UPDATE_INTERVALS[interval] * 86_400_000
+      ? lastSent +
+        (UPDATE_INTERVALS[interval] ?? Number.parseInt(interval, 10)) *
+          86_400_000
       : null,
     version: about.ver,
     checkedAt: enabled ? lastSent : null,
@@ -3649,8 +4342,9 @@ route("PATCH", "/projects/:pid", ({ params, body }) => {
 
 const REV_ACTOR = {
   type: "dashboard",
-  name: "Dashboard",
-  via: "Admin key",
+  id: "robin",
+  name: "Robin Vale",
+  via: "Password",
   device: "Firefox on macOS",
 };
 

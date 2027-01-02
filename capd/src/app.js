@@ -40,9 +40,12 @@ import { metricRoutes } from "./metric-routes.js";
 import { noticePage } from "./notice-page.js";
 import { oauthServer } from "./oauth.js";
 import { panelRoutes } from "./panel-routes.js";
+import { hidePersonal } from "./people/personal.js";
+import { peopleRoutes } from "./people/routes.js";
+import { signInOptions, signInRoutes } from "./people/sign-in-routes.js";
 import { startFeeds } from "./policy/feeds.js";
 import { startListMigration } from "./policy/list-migration.js";
-import { startDisposableRefresh } from "./policy/lists.js";
+import { startDisposableRefresh, startListRefresh } from "./policy/lists.js";
 import { migrateLegacyBlocks } from "./policy/rules.js";
 import { startWebhooks } from "./policy/webhooks.js";
 import { policyRoutes } from "./policy-routes.js";
@@ -102,6 +105,7 @@ export async function startup() {
   startClusterSweep();
   startReviewAgents();
   startDisposableRefresh();
+  startListRefresh();
 }
 
 export async function loadSettingsCaches() {
@@ -152,7 +156,26 @@ const loginBackgroundServer = new Elysia({ name: "cap-login-background" })
   });
 
 export function createApp(options = {}, { docs = true } = {}) {
-  const dashboardPage = async ({ cookie, set, path, request, server: srv }) => {
+  const loginPage = async ({ set, path, request }) => {
+    const base = "../".repeat(path.split("/").length - 2) || "./";
+    await loadLoginBackground().catch(() => {});
+    const loginBackground = publicLoginBackground();
+    return servePage(
+      "login.html",
+      set,
+      {
+        loginBackground,
+        signIn: await signInOptions(request),
+        preload:
+          loginBackground.mode === "image"
+            ? `${base}login-background?v=${loginBackground.version}`
+            : undefined,
+      },
+      base,
+    );
+  };
+  const dashboardPage = async (ctx) => {
+    const { cookie, set, path, request, server: srv } = ctx;
     const base = "../".repeat(path.split("/").length - 2) || "./";
     if (cookie.cap_authed?.value === "yes") {
       const nonce = randomBytes(16).toString("base64");
@@ -173,20 +196,7 @@ export function createApp(options = {}, { docs = true } = {}) {
         nonce,
       });
     }
-    await loadLoginBackground().catch(() => {});
-    const loginBackground = publicLoginBackground();
-    return servePage(
-      "login.html",
-      set,
-      {
-        loginBackground,
-        preload:
-          loginBackground.mode === "image"
-            ? `${base}login-background?v=${loginBackground.version}`
-            : undefined,
-      },
-      base,
-    );
+    return loginPage(ctx);
   };
   const app = new Elysia(options);
   if (docs)
@@ -320,10 +330,15 @@ export function createApp(options = {}, { docs = true } = {}) {
           success: false,
           error: error.code || code || "Request rejected",
           ...(code === "VALIDATION" && {
-            detail: error.all?.slice(0, 5).map((e) => ({
-              path: e.path || "/",
-              message: e.summary ?? e.message,
-            })),
+            detail: error.all?.slice(0, 5).map((e) => {
+              const choices = e.schema?.anyOf?.map((o) => o.const);
+              return {
+                path: e.path || "/",
+                message: choices?.every((c) => c !== undefined)
+                  ? `Send one of: ${choices.join(", ")}. ${e.schema.description ?? ""}`.trim()
+                  : (e.summary ?? e.message),
+              };
+            }),
           }),
         };
       }
@@ -376,6 +391,7 @@ export function createApp(options = {}, { docs = true } = {}) {
       set.headers["access-control-max-age"] = "600";
       return new Response(null, { status: 204, headers: set.headers });
     })
+    .onAfterHandle({ as: "global" }, hidePersonal)
     .use(compressAnswers)
     .use(publicStatic)
     .use(healthServer)
@@ -388,9 +404,13 @@ export function createApp(options = {}, { docs = true } = {}) {
     .get("/api", dashboardPage)
     .get("/projects/*", dashboardPage)
     .get("/oauth/:id", dashboardPage)
+    .get("/link", loginPage)
+    .get("/join", loginPage)
     .use(instanceEvents)
     .use(auditHook)
     .use(auth)
+    .use(signInRoutes)
+    .use(peopleRoutes)
     .use(oauthServer)
     .use(mcpServer(() => app))
     .use(liveServer)

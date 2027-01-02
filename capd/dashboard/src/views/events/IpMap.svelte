@@ -15,6 +15,7 @@ let {
   lat,
   lon,
   label = "",
+  still = false,
   mode = "offline",
   styleUrl = "",
   attribution = "",
@@ -53,6 +54,26 @@ let map = $state.raw(null);
 let marker = null;
 let places = $state.raw([]);
 let ready = $state(false);
+
+const SLOW = 4000;
+const PLACES = new Set(["place", "place_labels"]);
+let late;
+
+const reveal = () => {
+  clearTimeout(late);
+  node
+    ?.querySelector(".maplibregl-ctrl-attrib")
+    ?.classList.remove("maplibregl-compact-show");
+  ready = true;
+};
+
+const conceal = (made) => {
+  ready = false;
+  clearTimeout(late);
+  late = setTimeout(reveal, SLOW);
+  made.off("idle", reveal);
+  made.once("idle", reveal);
+};
 
 const tiandituStyle = () => ({
   version: 8,
@@ -269,19 +290,18 @@ $effect(() => {
         pitchWithRotate: false,
         touchZoomRotate: true,
         cooperativeGestures: false,
+        fadeDuration: 0,
       });
       made.touchZoomRotate.disableRotation();
-      const tuck = () =>
-        node
-          ?.querySelector(".maplibregl-ctrl-attrib")
-          ?.classList.remove("maplibregl-compact-show");
-      tuck();
-      made.once("load", tuck);
+      if (still) {
+        made.scrollZoom.disable();
+        if (matchMedia("(pointer: coarse)").matches) made.dragPan.disable();
+      }
+      conceal(made);
       made.on("style.load", () => {
-        ready = true;
         places = made
           .getStyle()
-          .layers.filter((layer) => layer["source-layer"] === "place");
+          .layers.filter((layer) => PLACES.has(layer["source-layer"]));
       });
       made.on("error", (ev) => {
         const status = ev?.error?.status;
@@ -305,6 +325,7 @@ $effect(() => {
     .catch(() => gone || onfail?.());
   return () => {
     gone = true;
+    clearTimeout(late);
     map = null;
     marker = null;
     made?.remove();
@@ -314,6 +335,9 @@ $effect(() => {
 $effect(() => {
   if (!map || (effectiveMode !== "tianditu" && effectiveMode !== "custom"))
     return;
+  const at = marker?.getLngLat();
+  if (at && at.lng === lon && at.lat === lat) return;
+  conceal(map);
   map.jumpTo({ center: [lon, lat], zoom: 8 });
   marker?.setLngLat([lon, lat]);
 });
@@ -380,14 +404,17 @@ $effect(() => {
 <style>
   .ip-map {
     container-type: inline-size;
-  }
-
-  .ip-map :global(.maplibregl-canvas) {
     opacity: 0;
   }
 
-  .ip-map.ready :global(.maplibregl-canvas) {
+  .ip-map.ready {
     opacity: 1;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ip-map.ready {
+      transition: opacity 180ms ease-out;
+    }
   }
 
   .ip-map.tianditu-dark :global(.maplibregl-canvas) {
@@ -430,6 +457,19 @@ $effect(() => {
 
   .ip-map :global(.maplibregl-ctrl-attrib.maplibregl-compact:not(.maplibregl-compact-show)) {
     padding: 0;
+  }
+
+  .ip-map :global(.maplibregl-ctrl-attrib:not(.maplibregl-compact-show)),
+  .ip-map :global(.maplibregl-ctrl-attrib-button) {
+    background-color: transparent;
+  }
+
+  .ip-map :global(.maplibregl-ctrl-attrib-button) {
+    opacity: 0.5;
+  }
+
+  :global(.dark) .ip-map :global(.maplibregl-ctrl-attrib:not(.maplibregl-compact-show) .maplibregl-ctrl-attrib-button) {
+    filter: invert(1);
   }
 
   .ip-map :global(.ip-pin) {

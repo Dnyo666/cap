@@ -1,5 +1,6 @@
 import { CONNECTOR_SIGNALS } from "../account/connector-catalog.js";
 import { KNOWN_AGENTS, SIGNAL_GROUPS } from "./signals.js";
+import { SPLIT_LABELS } from "./split-signals.js";
 
 const HARDER = {
   ip_failures: "many failed logins from this IP",
@@ -137,6 +138,8 @@ export const SIGNAL_LABELS = {
   login_ip_mismatch: "Login from a different network than the puzzle",
   high_activity_device: "Many attempts from one device",
   busy_network_browser: "Many accounts from one network and browser",
+  busy_ip: "Many accounts from one IP in a day",
+  blocked_user_ip: "IP used by a blocked user",
   disposable_email_domain: "Disposable email domain",
   fraudulent_email_domain: "Fraudulent email domain",
   generated_email: "Generated-looking email",
@@ -219,9 +222,10 @@ export const FACTOR_LABELS = {
 };
 
 const AGENT_NAMES = new Map(KNOWN_AGENTS.map(([id, name]) => [id, name]));
-const DETECTOR_LABELS = new Map(
-  SIGNAL_GROUPS.flatMap((g) => g.signals.map(([id, label]) => [id, label])),
-);
+const DETECTOR_LABELS = new Map([
+  ...Object.entries(SPLIT_LABELS),
+  ...SIGNAL_GROUPS.flatMap((g) => g.signals.map(([id, label]) => [id, label])),
+]);
 
 const DETECTION_LABELS = {
   obvious: "Obvious bots",

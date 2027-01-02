@@ -2,13 +2,14 @@
 import {
   Button,
   Checkbox,
-  Group,
   Icon,
   Input,
   Row,
   Switch,
 } from "../../components/cap/index.js";
+import { me } from "../../lib/me.svelte.js";
 import { app, pageHref } from "../../lib/state.svelte.js";
+import Block from "../../polish/settings-c/Block.svelte";
 import Unfold from "../../polish/settings-c/Unfold.svelte";
 import { BROWSER_HEADERS } from "./form.js";
 import OriginList from "./OriginList.svelte";
@@ -46,7 +47,7 @@ const customize = (on) => {
 };
 </script>
 
-<Group id="cfgAccess" title="Access">
+<Block id="sec-access" title="Request limits">
   <Row
     label="Use the server defaults"
     inline
@@ -54,7 +55,7 @@ const customize = (on) => {
     help={form.accessCustom ? "" : `${serverSummary[0].toUpperCase()}${serverSummary.slice(1)}.`}
   >
     <div class="flex items-center justify-end gap-3">
-      {#if !form.accessCustom}
+      {#if !form.accessCustom && me.admin}
         <Button size="sm" variant="ghost" href={pageHref(`/settings/security`)}>
           Change defaults
           <Icon name="right" size={13} />
@@ -159,4 +160,4 @@ const customize = (on) => {
     </Unfold>
   </div>
   </Unfold>
-</Group>
+</Block>

@@ -175,9 +175,12 @@ describe("WorldMap & CountryCard math, tooltips, attribution, and click expansio
   });
 });
 
-describe("IpMap & EventDrawer resilience, mobile overlays, and dark-mode styling", () => {
+describe("IpMap & Visitor/EventMap resilience, mobile overlays, and dark-mode styling", () => {
   const ipMap = read("capd/dashboard/src/views/events/IpMap.svelte");
-  const drawer = read("capd/dashboard/src/views/events/EventDrawer.svelte");
+  const visitor = read("capd/dashboard/src/polish/event-detail/Visitor.svelte");
+  const eventMap = read(
+    "capd/dashboard/src/polish/event-detail/EventMap.svelte",
+  );
 
   test("IpMap supports mode='off' directly, clips antimeridian passes, and tolerates single tile errors", () => {
     expect(ipMap).toContain('mode === "off"');
@@ -204,9 +207,15 @@ describe("IpMap & EventDrawer resilience, mobile overlays, and dark-mode styling
     );
   });
 
-  test("EventDrawer resets mapFailed when ipMapMode or styleUrl changes", () => {
-    expect(drawer).toContain(
-      "ipMapMode;\n  mapSettings.ipMapStyleUrl;\n  mapFailed = null;",
+  test("Visitor & EventMap reset mapFailed on mode/URL change, use RegionFlag, and wire compliant IpMap props", () => {
+    expect(visitor).toContain(
+      'ipMapMode;\n  mapSettings.ipMapStyleUrl;\n  mapFailed = "";',
+    );
+    expect(visitor).toContain("<RegionFlag");
+    expect(eventMap).toContain("mode={ipMapMode}");
+    expect(eventMap).toContain('styleUrl={mapSettings.ipMapStyleUrl ?? ""}');
+    expect(eventMap).toContain(
+      'attribution={mapSettings.worldMapAttribution ?? ""}',
     );
   });
 });

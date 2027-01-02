@@ -1,7 +1,7 @@
 <script>
 import { untrack } from "svelte";
 import { SvelteSet } from "svelte/reactivity";
-import { Button, Empty, Icon, Select } from "../../components/cap/index.js";
+import { Button, Failed, Icon, Select } from "../../components/cap/index.js";
 import { api } from "../../lib/api.js";
 import { loadCatalog } from "../../lib/catalog.svelte.js";
 import { countryName } from "../../lib/geo.js";
@@ -102,14 +102,11 @@ const current = $derived(
 
 <SlimCard id="metrics" title="Metrics" icon="bars" class="flex flex-col gap-4 py-3.5!">
   {#snippet aside()}
-    <Button size="sm" variant="ghost" class="-me-1.5 ps-2" onclick={() => (editing = { metric: null })}><Icon name="plus" size={14} />Add metric</Button>
+    <Button needs="accounts" size="sm" variant="ghost" class="-me-1.5 ps-2" onclick={() => (editing = { metric: null })}><Icon name="plus" size={14} />Add metric</Button>
   {/snippet}
 
   {#if error && !data}
-    <Empty art="offline" title="Couldn't load metrics">
-      {error}
-      {#snippet action()}<Button size="sm" onclick={load}>Try again</Button>{/snippet}
-    </Empty>
+    <Failed variant="panel" what="metrics" error={error} onretry={load} />
   {:else if !data}
     <div class="h-40" aria-busy="true"></div>
   {:else if !current}
@@ -152,7 +149,7 @@ const current = $derived(
       {/if}
       {#if !m.builtin}
         <div class="mt-2 -ms-2 flex">
-          <Button size="sm" variant="ghost" class="ps-2" onclick={() => (editing = { metric: m })}><Icon name="edit" size={14} />Edit</Button>
+          <Button needs="accounts" size="sm" variant="ghost" class="ps-2" onclick={() => (editing = { metric: m })}><Icon name="edit" size={14} />Edit</Button>
           <Button size="sm" variant="ghost" class="ps-2" disabled={m.rules.length > 0} title={m.rules.length ? "Remove it from its rules first" : undefined} onclick={() => remove(m)}><Icon name="trash" size={14} />Delete</Button>
         </div>
       {/if}

@@ -131,6 +131,7 @@ if (!redisAvailable) {
       const h = memHashes.get(k);
       return h ? Object.fromEntries(h) : {};
     },
+    changeEmail: async () => "ok",
     incrWithTtl: async (k) => memDb.incr(k),
     swapValues: async () => true,
     sweep: async () => {},
@@ -1168,7 +1169,7 @@ describe("upstream-sync compliance guardrails", () => {
     return files;
   };
 
-  test("zero openfreemap references exist across capd/src, capd/dashboard/src, demo-dashboard/src, and compliance docs", () => {
+  test("zero openfreemap or versatiles references exist across capd/src, capd/dashboard/src, demo-dashboard/src, and compliance docs", () => {
     const roots = [
       join(import.meta.dir, "../src"),
       join(import.meta.dir, "../dashboard/src"),
@@ -1177,7 +1178,8 @@ describe("upstream-sync compliance guardrails", () => {
     const hits = [];
     for (const r of roots) {
       for (const f of walk(r)) {
-        if (/openfreemap/i.test(readFileSync(f, "utf8"))) hits.push(f);
+        if (/openfreemap|versatiles/i.test(readFileSync(f, "utf8")))
+          hits.push(f);
       }
     }
     const complianceDoc = readFileSync(
@@ -1185,7 +1187,7 @@ describe("upstream-sync compliance guardrails", () => {
       "utf8",
     );
     expect(hits).toEqual([]);
-    expect(complianceDoc).not.toMatch(/openfreemap/i);
+    expect(complianceDoc).not.toMatch(/openfreemap|versatiles/i);
   });
 
   test("demo-dashboard mocks contain no independent XK (Kosovo) country entries", () => {

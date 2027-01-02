@@ -1,4 +1,4 @@
-import { untrack } from "svelte";
+import { tick, untrack } from "svelte";
 import { app, pageHref, pageQuery, swap } from "./state.svelte.js";
 import { showSection } from "./utils.js";
 
@@ -14,17 +14,26 @@ export function trackSections({
   asked = queried,
   routed = linked,
   pathOf = (id) => `${path()}?section=${id}`,
+  targetOf = (id) => document.getElementById(`${prefix}${id}`),
 }) {
   let current = $state(untrack(asked));
   let jumping = 0;
+  let settled = false;
 
-  const show = (id) => {
+  const shown = () =>
+    ids().filter(
+      (id) => document.getElementById(`${prefix}${id}`)?.offsetHeight,
+    );
+
+  const show = async (id) => {
+    const smooth = settled && !!targetOf(id)?.offsetHeight;
     current = id;
     swap(pathOf(id));
-    const el = document.getElementById(`${prefix}${id}`);
-    if (!el) return;
-    jumping = Date.now();
-    showSection(el, top && id === ids()[0]);
+    await tick();
+    const el = targetOf(id);
+    if (!el || current !== id) return;
+    jumping = smooth ? Number.POSITIVE_INFINITY : Date.now();
+    showSection(el, top && id === shown()[0], smooth);
   };
 
   $effect.pre(() => {
@@ -36,6 +45,19 @@ export function trackSections({
     const next = routed();
     if (next && !first) untrack(() => show(next));
     first = false;
+  });
+
+  $effect(() => {
+    const settle = () => {
+      settled = true;
+    };
+    const inputs = ["pointerdown", "keydown"];
+    for (const name of inputs)
+      addEventListener(name, settle, { capture: true, once: true });
+    return () => {
+      for (const name of inputs)
+        removeEventListener(name, settle, { capture: true });
+    };
   });
 
   $effect(() => {
@@ -83,21 +105,37 @@ export function trackSections({
         main.getBoundingClientRect().top +
         top +
         (left < reach ? (1 - left / reach) * (view - top) : 0);
-      const passed = ids().filter((id) => {
-        const el = document.getElementById(`${prefix}${id}`);
-        return el?.offsetHeight && el.getBoundingClientRect().top <= line;
-      });
-      current = passed.at(-1) ?? ids()[0];
+      const near = shown();
+      const passed = near.filter(
+        (id) =>
+          document.getElementById(`${prefix}${id}`).getBoundingClientRect()
+            .top <= line,
+      );
+      current = passed.at(-1) ?? near[0] ?? current;
     };
     const scroll = () => {
+      if (jumping > Date.now()) return;
       if (Date.now() - jumping < 150) jumping = Date.now();
       else frame ||= requestAnimationFrame(read);
     };
+    const arrive = () => {
+      if (jumping > Date.now()) jumping = Date.now();
+    };
+    const steer = () => {
+      jumping = 0;
+    };
+    const inputs = ["wheel", "touchmove", "keydown", "pointerdown"];
+    for (const name of inputs)
+      addEventListener(name, steer, { passive: true, capture: true });
+    main.addEventListener("scrollend", arrive);
     main.addEventListener("scroll", scroll, { passive: true });
     if (known.length) frame = requestAnimationFrame(read);
     return () => {
       cancelAnimationFrame(frame);
       main.removeEventListener("scroll", scroll);
+      main.removeEventListener("scrollend", arrive);
+      for (const name of inputs)
+        removeEventListener(name, steer, { capture: true });
     };
   });
 

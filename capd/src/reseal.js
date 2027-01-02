@@ -1,5 +1,16 @@
 import { db, hgetall } from "#db";
 import { ownStore } from "./account/scope.js";
+import { MAIL_SCOPE } from "./mail/index.js";
+import {
+  SIGN_IN_SCOPE,
+  saveSignInSettings,
+  signInSettings,
+} from "./people/sign-in-settings.js";
+import {
+  ADMIN_KEY_ID,
+  TWO_FACTOR_SCOPE,
+  twoFactorKey,
+} from "./people/two-factor.js";
 import { opensWithCurrentKey, resealSecret, sealSecret } from "./secret-box.js";
 import { TIANDITU_SECRET_SCOPE } from "./server-settings.js";
 
@@ -143,6 +154,30 @@ export async function resealStored() {
     changed += await resealItems(`feeds:${scope}`, scope);
     changed += await resealHash(`conn:${scope}`, scope, "secret");
     changed += await resealHash(`panels:${scope}`, scope, "sealed");
+  }
+  for (const id of [ADMIN_KEY_ID, ...(await db.smembers("people"))]) {
+    const held = JSON.parse((await db.get(twoFactorKey(id))) || "null");
+    const sealed = resealSecret(TWO_FACTOR_SCOPE, held?.sealed);
+    if (!sealed) continue;
+    await db.set(twoFactorKey(id), JSON.stringify({ ...held, sealed }));
+    changed++;
+  }
+  const signIn = await signInSettings();
+  const providers = signIn.providers.map((p) => {
+    const sealed = resealSecret(SIGN_IN_SCOPE, p.sealed);
+    if (sealed) changed++;
+    return sealed ? { ...p, sealed } : p;
+  });
+  if (providers.some((p, i) => p !== signIn.providers[i]))
+    await saveSignInSettings({ providers });
+  const mail = JSON.parse((await db.get("settings:email")) || "null");
+  const sealedMail = resealSecret(MAIL_SCOPE, mail?.sealed);
+  if (sealedMail) {
+    await db.set(
+      "settings:email",
+      JSON.stringify({ ...mail, sealed: sealedMail }),
+    );
+    changed++;
   }
   console.log(
     changed

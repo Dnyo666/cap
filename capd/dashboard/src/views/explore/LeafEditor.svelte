@@ -469,7 +469,7 @@ const textKeys = (e) => {
         }}
       >
         <span class="truncate">{nameOf(field)}</span>
-        <Icon name="selector" size={13} class="shrink-0 text-muted-foreground" />
+        <Icon name="down" size={13} class="shrink-0 text-muted-foreground" />
       </button>
       <Select size="sm" class="ms-auto w-40" aria-label="Operator" bind:value={op} options={ops.map((o) => [o, OP_LABELS[o] ?? o])} onchange={focusInput} />
     </div>
@@ -555,7 +555,7 @@ const textKeys = (e) => {
         />
       </label>
     {:else if field === "list" && !def?.values?.length}
-      <p class="text-sm text-pretty text-muted-foreground">There are no lists yet. Add users, devices or IPs to a list from their profile, or create one on the Lists page.</p>
+      <p class="text-sm text-pretty text-muted-foreground">There are no lists yet.</p>
     {:else if op !== "exists" && op !== "missing"}
       <div id="{id}-list" class="-ms-1 -me-2.5 flex max-h-64 min-h-32 scroll-slim flex-col overflow-y-auto px-1" role="listbox" aria-label="Values" aria-multiselectable={multi} aria-busy={loading}>
         {#each entries as o, i (o.own ? "own" : `v:${o.value}`)}

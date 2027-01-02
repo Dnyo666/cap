@@ -2,6 +2,28 @@
 
 All notable changes to this strictly map- and region-compliant fork (`Dnyo666/cap`) are documented in this file.
 
+## [4.3.2] - 2027-01-02
+
+Synced upstream `tiagozip/cap` (`deef89a..e718ca8`, including `capd@4.3.1`, `capjs-core@0.1.31`, `gate@0.1.3`, URL IP/disposable lists, two-factor sign-in, multi-user accounts, and redesigned settings & event drawer) while strictly preserving map/region compliance, backend security hardening, and Docker Hub CI automation.
+
+### Upstream Sync & Compliance Preservation
+
+- **Absorbed Upstream Releases & Features (`deef89a..e718ca8`):**
+  - `capjs-core@0.1.31` detection & instrumentation improvements and `gate@0.1.3` multi-site host support.
+  - Custom URL sources & refresh cadence for VPN/datacenter/Tor IP lists and temporary email lists (`ipListUpdates`, `ipListHours`, `vpnListUrl`, `datacenterListUrl`, `torListUrl`, `disposableHours`), configurable audit log retention (`auditDays`), multi-user accounts, passkeys / 2FA (`jose`, `nodemailer`, `uqr`), and the redesigned Settings & Event Drawer (`polish/event-detail/*`).
+- **Blocked Non-Compliant Upstream Map Additions:**
+  - Rejected upstream's newly added **OpenFreeMap** and **VersaTiles** external tile providers (`map-styles.js`, `event-map.svelte.js`, `MapStyle.svelte`, `MapStyleMenu.svelte`, `eventMapOrigins`), keeping `IpMap` **offline-by-default** (`offline` / `off` / `tianditu` / `custom`) with zero external tile origins in default CSP.
+  - Strengthened `upstream-sync compliance guardrails` in `capd/test/map-settings.test.js` to block both `openfreemap` and `versatiles` across `capd/src`, `capd/dashboard/src`, `demo-dashboard/src`, and `docs/guide/compliance.md`.
+- **Adapted Redesigned UI to Strict Region & Flag Compliance:**
+  - Integrated compliant `<RegionFlag>` and `Country / Region` wording into the new `polish/event-detail/Visitor.svelte`, `BlockMenu.svelte`, `blocks.svelte.js`, `views/settings/Sessions.svelte`, `views/history/Detail.svelte`, and `src/policy/signals.js`.
+  - Wired `polish/event-detail/EventMap.svelte` and `Visitor.svelte` to reactive `app.settings.map` (`mode`, `styleUrl`, `attribution`, `mapFailed` reset) and added `still` prop & smooth reveal transition support to `IpMap.svelte`.
+  - Preserved `dnyo666/cap` Docker Hub workflow (`.github/workflows/docker-publish.yml`), `Dockerfile` source label, and `docker-compose*.yml` defaults.
+
+### Verification
+
+- **Unit / TDD / Regression Tests:** 212 passed / 0 failed (25,181 assertions) across 19 offline + Workers D1 suites, plus `core` & `gate` suites.
+- **Builds & Lint:** Cloudflare Workers (`workerd`) bundle clean; Vite production build passing all 3 gzip budgets with 0 compliance violations across compiled dist assets; Biome lint clean.
+
 ## [4.3.1] - 2026-12-30
 
 Compliance hardening, security audit remediation, UI/UX responsive polish, and full regression/E2E verification built on top of upstream `capd@4.3.0` (`deef89a`).

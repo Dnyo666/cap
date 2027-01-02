@@ -25,6 +25,7 @@ import {
   orderRules,
   ruleConditions,
 } from "./rule-order.js";
+import { withSplit } from "./split-signals.js";
 
 export const RULE_FIELDS = {
   ip: { type: "string", stage: "request", label: "IP address" },
@@ -160,6 +161,16 @@ export const RULE_FIELDS = {
     type: "number",
     stage: "account",
     label: "Accounts tried from this IP in the last hour",
+  },
+  ip_accounts_24h: {
+    type: "number",
+    stage: "account",
+    label: "Accounts tried from this IP in the last 24 hours",
+  },
+  ip_blocked_accounts_7d: {
+    type: "number",
+    stage: "account",
+    label: "Blocked users who tried this IP in the last 7 days",
   },
   ip_unknown_accounts_1h: {
     type: "number",
@@ -999,7 +1010,7 @@ const fieldValue = (c, ctx) => {
   if (c.field === "connector_value")
     return ctx.connector_values?.[c.header] ?? null;
   if (c.field === "visitor") return ctx.fp;
-  if (c.field === "flag") return ctx.flags ?? [];
+  if (c.field === "flag") return withSplit(ctx.flags ?? []);
   return ctx[c.field];
 };
 

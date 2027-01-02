@@ -2,6 +2,7 @@
 import { flagName } from "../../../../src/flags.js";
 import { Button, Dialog, Icon, Row } from "../../components/cap/index.js";
 import { api } from "../../lib/api.js";
+import { durationText, windowSeconds } from "../../lib/duration.js";
 import { refreshSettings } from "../../lib/state.svelte.js";
 import { toast } from "../../lib/ui.svelte.js";
 import Unfold from "../settings-c/Unfold.svelte";
@@ -17,7 +18,6 @@ const IP_MODES = {
 };
 const INTERVALS = {
   daily: "Every day",
-  "4d": "Every 4 days",
   weekly: "Every week",
   monthly: "Every month",
 };
@@ -106,12 +106,12 @@ const FIELDS = [
     "updateCheck",
     "interval",
     "How often to check for updates",
-    (v) => INTERVALS[v] ?? v,
+    (v) => INTERVALS[v] ?? (v ? `Every ${durationText(windowSeconds(v))}` : v),
   ],
   [
     "server",
     "webBotAuthHosts",
-    "Hostnames for signed AI agents",
+    "Extra hostnames for signed AI agents",
     (v) => (v?.length ? v.join("\n") : "None"),
   ],
   [
@@ -127,14 +127,47 @@ const FIELDS = [
     "Temporary email list address",
     (v) => v || "Built in",
   ],
+  [
+    "server",
+    "ipListUpdates",
+    "Update the VPN, datacenter and Tor lists",
+    onOff,
+  ],
+  ["server", "ipListHours", "Hours between IP list downloads", String],
+  ["server", "vpnListUrl", "VPN list address", (v) => v || "Built in"],
+  [
+    "server",
+    "datacenterListUrl",
+    "Datacenter list address",
+    (v) => v || "Built in",
+  ],
+  ["server", "torListUrl", "Tor list address", (v) => v || "Built in"],
+  [
+    "server",
+    "disposableHours",
+    "Hours between temporary email list downloads",
+    String,
+  ],
+  [
+    "server",
+    "auditDays",
+    "Keep the audit log for",
+    (v) => (v ? durationText(v * 86_400) : "Forever"),
+  ],
   ["server", "duckdbMemoryLimit", "DuckDB memory", String],
   ["server", "duckdbThreads", "DuckDB threads", String],
   ["server", "worldMapMode", "World map", (v) => WORLD_MAP_MODES[v] ?? v],
   ["server", "worldMapAttribution", "Map attribution", orNone],
   ["server", "ipMapMode", "IP location map", (v) => IP_MAP_MODES[v] ?? v],
   ["server", "ipMapStyleUrl", "Custom map style URL", orNone],
-  ["proxyAuth", "mode", "Proxy sign-in", (v) => PROXY_MODES[v] ?? v],
-  ["proxyAuth", "header", "Proxy sign-in header", String],
+  ["proxyAuth", "mode", "Sign-in proxy", (v) => PROXY_MODES[v] ?? v],
+  ["proxyAuth", "header", "Sign-in proxy header", String],
+  [
+    "proxyAuth",
+    "emailHeader",
+    "Sign-in proxy email header",
+    (v) => v || "Not set",
+  ],
   ["loginBackground", "mode", "Sign-in background", (v) => BACKGROUNDS[v] ?? v],
   ["loginBackground", "color", "Sign-in background color", orNone],
   ["loginBackground", "flag", "Sign-in flag", (v) => flagName(v) ?? orNone(v)],
@@ -296,18 +329,18 @@ const apply = async () => {
 };
 </script>
 
-<Row label="Settings file" help="Secrets won't get exported.">
-  <div class="flex flex-wrap items-center gap-2">
-    <Button size="sm" loading={busy === "export"} onclick={exportFile}>
-      <span class="grid place-items-center">
-        <span class="tr-face" data-off={exported || undefined}>Export</span>
-        <span class="tr-face flex text-success-ink" data-off={!exported || undefined}><Icon name="check" size={16} /></span>
-      </span>
-      <span class="sr-only" role="status">{exported ? "Exported" : ""}</span>
-    </Button>
-    <Button size="sm" loading={busy === "import"} onclick={() => picker?.click()}>Import</Button>
-    <input bind:this={picker} type="file" accept="application/json,.json" class="hidden" tabindex="-1" aria-hidden="true" onchange={readFile} />
-  </div>
+<input bind:this={picker} type="file" accept="application/json,.json" class="hidden" tabindex="-1" aria-hidden="true" onchange={readFile} />
+<Row label="Export settings" help="Doesn't include secrets, site keys, users or events.">
+  <Button size="sm" loading={busy === "export"} onclick={exportFile}>
+    <span class="grid place-items-center">
+      <span class="tr-face" data-off={exported || undefined}>Download file</span>
+      <span class="tr-face flex text-success-ink" data-off={!exported || undefined}><Icon name="check" size={16} /></span>
+    </span>
+    <span class="sr-only" role="status">{exported ? "Exported" : ""}</span>
+  </Button>
+</Row>
+<Row label="Import settings">
+  <Button size="sm" loading={busy === "import"} onclick={() => picker?.click()}>Choose file</Button>
 </Row>
 
 {#if plan}
