@@ -159,7 +159,7 @@ const hydrateFromDb = (saved) => {
   return { data: { ...rest, ipMapTiandituTk }, needsSealMigration };
 };
 
-const current = { ...DEFAULTS };
+let current = { ...DEFAULTS };
 
 export async function loadServerSettings() {
   let raw;
@@ -194,8 +194,7 @@ export async function loadServerSettings() {
       KEY,
       JSON.stringify(serializeForDb({ ...hydrated, ...seeded })),
     );
-  for (const k of Object.keys(current)) delete current[k];
-  Object.assign(current, merged);
+  current = merged;
   return getServerSettings();
 }
 
@@ -259,12 +258,10 @@ export const dashboardMapPage = (settings = getServerSettings()) => {
 export async function saveServerSettings(patch) {
   const next = { ...current, ...cleanMapPatch(patch) };
   await db.set(KEY, JSON.stringify(serializeForDb(next)));
-  for (const k of Object.keys(current)) delete current[k];
-  Object.assign(current, next);
+  current = next;
   return getServerSettings();
 }
 
 export function resetServerSettingsForTest() {
-  for (const k of Object.keys(current)) delete current[k];
-  Object.assign(current, DEFAULTS);
+  current = { ...DEFAULTS };
 }

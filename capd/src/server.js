@@ -1366,7 +1366,7 @@ export const server = new Elysia({
   .put(
     "/settings/server",
     async ({ body, set }) => {
-      const before = getServerSettings();
+      const before = { ...getServerSettings() };
       const storedBefore = getStoredServerSettings();
       if (
         body.ipMapStyleUrl !== undefined &&
